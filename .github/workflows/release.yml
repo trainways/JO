@@ -97,4 +97,4 @@ jobs:
           - jo-windows.zip: Windows x86_64
           - jo-macos.zip: macOS (unsigned build - right-click > Open on first launch, or codesign locally)
           EOF
-          gh release create "$TAG" dist/*.zip --title "JO $TAG" --notes-file notes.md
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "JO $TAG" --notes-file notes.md

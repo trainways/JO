@@ -6,9 +6,12 @@ const MAX_SCRIPT_CHARS := 4000
 const MAX_TREE_DEPTH := 6
 const MAX_TREE_NODES := 120
 
-var _editor_plugin: EditorPlugin = null
+# Editor types are deliberately untyped here: this script is also parsed in
+# exported builds, where EditorPlugin/EditorInterface do not exist. All editor
+# access is null-guarded, so exported runs simply report "not available".
+var _editor_plugin = null
 
-func setup(editor_plugin: EditorPlugin) -> void:
+func setup(editor_plugin) -> void:
 	_editor_plugin = editor_plugin
 
 func build_context(depth: String = "intermediate") -> String:
@@ -35,10 +38,10 @@ func build_context(depth: String = "intermediate") -> String:
 	return "\n\n".join(sections)
 
 func get_current_scene_summary() -> String:
-	var ei := _editor_interface()
+	var ei = _editor_interface()
 	if ei == null:
 		return "EditorInterface not available."
-	var root := ei.get_edited_scene_root()
+	var root = ei.get_edited_scene_root()
 	if root == null:
 		return "No scene loaded."
 	return "Scene: %s | Root: %s (%s)" % [root.scene_file_path, root.name, root.get_class()]
@@ -47,34 +50,34 @@ func get_selection_summary() -> String:
 	return _build_selection_context()
 
 func _build_editor_state() -> String:
-	var ei := _editor_interface()
+	var ei = _editor_interface()
 	if ei == null:
 		return "## Editor\nEditorInterface not available."
 	
 	var lines: PackedStringArray = ["## Editor state"]
-	var current_scene := ei.get_edited_scene_root()
+	var current_scene = ei.get_edited_scene_root()
 	if current_scene:
 		lines.append("- Current scene: %s (%s)" % [current_scene.scene_file_path, current_scene.name])
 	else:
 		lines.append("- Current scene: none")
 	
-	var open_scenes := ei.get_open_scenes()
+	var open_scenes = ei.get_open_scenes()
 	if open_scenes.size() > 0:
 		lines.append("- Open scenes: %s" % ", ".join(open_scenes))
 	
 	return "\n".join(lines)
 
 func _build_selection_context() -> String:
-	var ei := _editor_interface()
+	var ei = _editor_interface()
 	if ei == null:
 		return ""
 	
-	var selection := ei.get_selection()
-	var nodes := selection.get_selected_nodes()
+	var selection = ei.get_selection()
+	var nodes = selection.get_selected_nodes()
 	if nodes.is_empty():
 		return "## Selection\nNo nodes selected."
 	
-	var root := ei.get_edited_scene_root()
+	var root = ei.get_edited_scene_root()
 	var lines: PackedStringArray = ["## Selection"]
 	for node in nodes:
 		lines.append("- %s (%s)" % [_rel_path(root, node), node.get_class()])
@@ -155,11 +158,11 @@ func _get_autoload_names() -> PackedStringArray:
 	return names
 
 func _build_scene_tree_summary(max_depth: int = 4) -> String:
-	var ei := _editor_interface()
+	var ei = _editor_interface()
 	if ei == null:
 		return ""
 	
-	var root := ei.get_edited_scene_root()
+	var root = ei.get_edited_scene_root()
 	if root == null:
 		return "## Scene tree\nNo scene loaded."
 	
@@ -171,7 +174,7 @@ func _build_scene_tree_summary(max_depth: int = 4) -> String:
 	return "\n".join(lines)
 
 func _build_open_scripts_summary(include_content: bool = false) -> String:
-	var ei := _editor_interface()
+	var ei = _editor_interface()
 	if ei == null:
 		return ""
 	
@@ -291,7 +294,7 @@ func _read_text_file(path: String) -> String:
 	file.close()
 	return text
 
-func _editor_interface() -> EditorInterface:
+func _editor_interface():
 	if _editor_plugin:
 		return _editor_plugin.get_editor_interface()
 	return null

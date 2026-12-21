@@ -1,0 +1,577 @@
+[gd_scene load_steps=3 format=3 uid="uid://b5h8q491g78k"]
+
+[ext_resource type="Script" path="res://scripts/ai_interface.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/dotted_line.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/stardust_avatar.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/ethereal_border.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/barber_pole.gd" id="4"]
+
+[node name="JO" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+clip_contents = true
+script = ExtResource("1")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 4
+
+[node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="ChatVBox" type="VBoxContainer" parent="RootVBox/MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="ViewerPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ViewerMargin" type="MarginContainer" parent="RootVBox/MainSplit/ViewerPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="ViewerBox" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="ViewerHeader" type="HBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SkillsDropdown" type="OptionButton" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ViewerHeader"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+tooltip_text = ""
+
+[node name="ViewerHeaderSpacer" type="Control" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ViewerHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ViewerTabsRow" type="HBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ViewerTabs" type="HBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ViewerTabsRow"]
+layout_mode = 2
+visible = false
+theme_override_constants/separation = 4
+
+[node name="ViewerTabsSpacer" type="Control" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ViewerTabsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ViewerToggle" type="Button" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ViewerTabsRow"]
+custom_minimum_size = Vector2(32, 28)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "✕"
+
+[node name="GalleryPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="GalleryScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/GalleryPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 120)
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="GalleryList" type="HBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/GalleryPane/GalleryScroll"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ModelsPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="ModelsScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ModelsPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 120)
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="ModelsGrid" type="GridContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ModelsPane/ModelsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+columns = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+
+[node name="RecentPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+visible = false
+
+[node name="RecentScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/RecentPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="RecentList" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/RecentPane/RecentScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="JukeboxPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="JukeboxHost" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/JukeboxPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="TrackScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/JukeboxPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+custom_minimum_size = Vector2(0, 90)
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="TrackList" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/JukeboxPane/TrackScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="LinksPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="LinksRow" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/LinksPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="WebHost" type="Control" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/LinksPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MarkdownPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+visible = false
+theme_override_constants/separation = 4
+[node name="MarkdownScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/MarkdownPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+[node name="MarkdownMargin" type="MarginContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/MarkdownPane/MarkdownScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_top = 8
+[node name="MarkdownText" type="RichTextLabel" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/MarkdownPane/MarkdownScroll/MarkdownMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+bbcode_enabled = true
+scroll_active = false
+selection_enabled = true
+
+[node name="ActionsPane" type="VBoxContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+visible = false
+theme_override_constants/separation = 4
+[node name="ActionsScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ActionsPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+[node name="ActionsMargin" type="MarginContainer" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ActionsPane/ActionsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_top = 8
+[node name="ActionsText" type="RichTextLabel" parent="RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ActionsPane/ActionsScroll/ActionsMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+bbcode_enabled = true
+scroll_active = false
+selection_enabled = true
+
+
+[node name="ConversationPanel" type="PanelContainer" parent="RootVBox/MainSplit/ChatVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.0
+
+[node name="ConversationMargin" type="MarginContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="ConversationVBox" type="VBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="ConversationHeader" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderDivider" type="Control" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox"]
+custom_minimum_size = Vector2(0, 3)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+script = ExtResource("5")
+
+[node name="DescriptionRow" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DescriptionLabel" type="Label" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/DescriptionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+text = ""
+
+[node name="ConfigButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader"]
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "⚙"
+
+[node name="ContextNameLabel" type="Label" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+clip_text = true
+text = ""
+
+[node name="ConversationTitle" type="Button" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+flat = true
+alignment = 0
+clip_text = true
+text = ""
+
+[node name="HistoryButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader"]
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "◷"
+
+[node name="HeaderActions" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="NewAgentButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader/HeaderActions"]
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "+"
+
+[node name="DeleteButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader/HeaderActions"]
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "🗑"
+
+[node name="ArtefactsButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader"]
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "▤"
+visible = false
+
+[node name="ConversationScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+follow_focus = false
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 2
+
+[node name="MessagesVBox" type="VBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 10
+
+[node name="ConversationBorder" type="Control" parent="RootVBox/MainSplit/ChatVBox/ConversationPanel"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("3")
+
+[node name="ComposerPanel" type="PanelContainer" parent="RootVBox/MainSplit/ChatVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 8
+
+[node name="ComposerBorder" type="Control" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel"]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("3")
+
+[node name="ComposerVBox" type="VBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="AutocompletePanel" type="PanelContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+
+[node name="AutocompleteScroll" type="ScrollContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/AutocompletePanel"]
+custom_minimum_size = Vector2(0, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 4
+
+[node name="SuggestionsVBox" type="VBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/AutocompletePanel/AutocompleteScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="AttachmentsPanel" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="AttachmentsVBox" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/AttachmentsPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ErrorStrip" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ErrorLabel" type="Label" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip"]
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+text = ""
+
+[node name="ErrorOkButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip"]
+custom_minimum_size = Vector2(64, 28)
+layout_mode = 2
+flat = true
+text = ""
+
+[node name="ComposerIcons" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="AttachFileButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "📎"
+
+[node name="AttachImageButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+flat = true
+tooltip_text = ""
+text = "🖼"
+
+
+[node name="ComposerRow" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="PromptTextEdit" type="TextEdit" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerRow"]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+placeholder_text = ""
+wrap_mode = 1
+
+[node name="SendButton" type="Button" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerRow"]
+custom_minimum_size = Vector2(56, 56)
+layout_mode = 2
+text = "➤"
+
+[node name="BusyPole" type="Control" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+script = ExtResource("4")
+
+[node name="ComposerIconsDivider" type="ColorRect" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(1, 1, 1, 0.08)
+
+[node name="StatusBar" type="PanelContainer" parent="RootVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 8
+
+[node name="StatusHBox" type="HBoxContainer" parent="RootVBox/StatusBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="StatusLabel" type="Label" parent="RootVBox/StatusBar/StatusHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.0
+clip_text = true
+text = ""
+
+[node name="ShortcutHint" type="Label" parent="RootVBox/StatusBar/StatusHBox"]
+layout_mode = 2
+clip_text = true
+text = ""
+
+[node name="HistoryPopup" type="PopupPanel" parent="."]
+size = Vector2i(320, 380)
+
+[node name="HistoryMargin" type="MarginContainer" parent="HistoryPopup"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="HistoryVBox" type="VBoxContainer" parent="HistoryPopup/HistoryMargin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HistorySearch" type="LineEdit" parent="HistoryPopup/HistoryMargin/HistoryVBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+placeholder_text = ""
+
+[node name="HistoryBulkBar" type="HBoxContainer" parent="HistoryPopup/HistoryMargin/HistoryVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HistorySelectAllCheckBox" type="CheckBox" parent="HistoryPopup/HistoryMargin/HistoryVBox/HistoryBulkBar"]
+layout_mode = 2
+text = ""
+
+[node name="HistorySelectionLabel" type="Label" parent="HistoryPopup/HistoryMargin/HistoryVBox/HistoryBulkBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text = ""
+
+[node name="HistoryBulkArchiveButton" type="Button" parent="HistoryPopup/HistoryMargin/HistoryVBox/HistoryBulkBar"]
+layout_mode = 2
+disabled = true
+text = ""
+
+[node name="HistoryBulkDeleteButton" type="Button" parent="HistoryPopup/HistoryMargin/HistoryVBox/HistoryBulkBar"]
+layout_mode = 2
+disabled = true
+text = ""
+
+[node name="HistoryScroll" type="ScrollContainer" parent="HistoryPopup/HistoryMargin/HistoryVBox"]
+custom_minimum_size = Vector2(0, 260)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 4
+
+[node name="HistoryListVBox" type="VBoxContainer" parent="HistoryPopup/HistoryMargin/HistoryVBox/HistoryScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="ArchivedToggle" type="Button" parent="HistoryPopup/HistoryMargin/HistoryVBox"]
+layout_mode = 2
+flat = true
+alignment = 0
+text = ""
+
+[node name="ArchivedSection" type="VBoxContainer" parent="HistoryPopup/HistoryMargin/HistoryVBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="MoreMenu" type="PopupMenu" parent="."]
+
+[node name="AttachFileDialog" type="FileDialog" parent="."]
+access = 2
+file_mode = 0
+title = ""
+size = Vector2i(700, 450)
+
+[node name="AttachImageDialog" type="FileDialog" parent="."]
+access = 2
+file_mode = 0
+filters = PackedStringArray("*.png, *.jpg, *.jpeg, *.webp, *.gif, *.bmp ; Images")
+title = ""
+size = Vector2i(700, 450)

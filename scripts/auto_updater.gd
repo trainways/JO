@@ -1,0 +1,295 @@
+extends RefCounted
+
+## Self-update from GitHub Releases (exported builds only).
+##
+## On startup: GET the repo's latest release, compare its tag against
+## application/config/version, and when the tag is newer:
+##   1. download the platform zip (jo-linux/jo-windows/jo-macos.zip) into
+##      user://updates/
+##   2. extract it (unzip on Unix; System32 tar.exe / Expand-Archive on
+##      Windows, so a PATH GNU tar can't break zip reading)
+##   3. rename the running binary aside (".old"), copy the new one in place
+##      (chmod +x on Unix, ad-hoc codesign on macOS)
+##   4. relaunch and quit; the ".old" file is removed on a later start
+##      (retried on Windows, where the OS keeps it mapped briefly)
+##
+## The editor is skipped entirely — there is no binary to replace there.
+##
+## Settings (via config_manager):
+##   auto_update  — enable/disable the whole flow (default true)
+##   update_repo  — "owner/repo" on GitHub (default trainways/Jo)
+
+signal update_available(version: String)
+signal update_failed(reason: String)
+signal updating(step: String)
+
+const DEFAULT_REPO := "trainways/Jo"
+# PackedStringArray(...) is not a constant expression, so this can't be const.
+static var API_HEADERS := PackedStringArray([
+	"User-Agent: JO-auto-updater",
+	"Accept: application/vnd.github+json",
+])
+# Release asset names, per OS.get_name(). Must match the CI workflow outputs.
+const ASSET_BY_OS := {
+	"Linux": "jo-linux.zip",
+	"Windows": "jo-windows.zip",
+	"macOS": "jo-macos.zip",
+}
+const DOWNLOAD_TIMEOUT_SEC := 600.0
+
+var _owner: Node = null
+var _config: RefCounted = null
+var _http: HTTPRequest = null
+# "" | "check" | "download" — which request is in flight.
+var _stage := ""
+var _version := ""
+var _url := ""
+var _zip_path := ""
+
+func setup(owner: Node, config_mgr: RefCounted = null) -> void:
+	_owner = owner
+	_config = config_mgr
+	if _http != null:
+		return
+	_http = HTTPRequest.new()
+	_http.name = "JOAutoUpdateHTTP"
+	_http.timeout = DOWNLOAD_TIMEOUT_SEC
+	owner.add_child(_http)
+	_http.request_completed.connect(_on_request_completed)
+
+func start() -> void:
+	if OS.has_feature("editor"):
+		return
+	if _config != null and not bool(_config.get_setting("auto_update", true)):
+		return
+	if _http == null or _owner == null:
+		return
+	_cleanup_old_binary()
+	var repo := DEFAULT_REPO
+	if _config != null:
+		var configured := String(_config.get_setting("update_repo", DEFAULT_REPO)).strip_edges()
+		if not configured.is_empty():
+			repo = configured
+	_stage = "check"
+	_request("https://api.github.com/repos/%s/releases/latest" % repo, API_HEADERS)
+
+func _request(url: String, headers: PackedStringArray) -> void:
+	var err := _http.request(url, headers)
+	if err != OK:
+		_fail("could not start request (%d)" % err)
+
+func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		_fail("request failed (result %d)" % result)
+		return
+	if _stage == "check":
+		_handle_release_info(response_code, body)
+	elif _stage == "download":
+		_handle_zip_downloaded(response_code, body)
+
+# --- step 1: release metadata ------------------------------------------------
+
+func _handle_release_info(code: int, body: PackedByteArray) -> void:
+	if code != 200:
+		_fail("GitHub API returned %d" % code)
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary):
+		_fail("could not parse release info")
+		return
+	var tag := String(parsed.get("tag_name", ""))
+	var local := String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+	if tag.is_empty() or not _is_newer(tag, local):
+		return
+	var os_name := OS.get_name()
+	if not ASSET_BY_OS.has(os_name):
+		_fail("no update asset for platform %s" % os_name)
+		return
+	var asset_name := String(ASSET_BY_OS[os_name])
+	var url := ""
+	for asset in parsed.get("assets", []):
+		if asset is Dictionary and String(asset.get("name", "")) == asset_name:
+			url = String(asset.get("browser_download_url", ""))
+	if url.is_empty():
+		_fail("release %s has no %s asset" % [tag, asset_name])
+		return
+	_version = tag.trim_prefix("v")
+	_url = url
+	_zip_path = "user://updates/jo-%s.zip" % _version
+	update_available.emit(_version)
+	updating.emit("downloading %s" % _version)
+	_stage = "download"
+	_request(_url, PackedStringArray())
+
+# --- step 2: zip download ----------------------------------------------------
+
+func _handle_zip_downloaded(code: int, body: PackedByteArray) -> void:
+	if code != 200 or body.is_empty():
+		_fail("download failed (HTTP %d)" % code)
+		return
+	DirAccess.make_dir_recursive_absolute("user://updates")
+	var out := FileAccess.open(_zip_path, FileAccess.WRITE)
+	if out == null:
+		_fail("could not write %s" % _zip_path)
+		return
+	out.store_buffer(body)
+	out.close()
+	updating.emit("installing %s" % _version)
+	_extract_and_swap()
+
+# --- step 3: extract + swap --------------------------------------------------
+
+func _extract_and_swap() -> void:
+	var extract_dir := "user://updates/jo-%s" % _version
+	DirAccess.make_dir_recursive_absolute(extract_dir)
+	var exe := OS.get_executable_path()
+	var zip := ProjectSettings.globalize_path(_zip_path)
+	var dest := ProjectSettings.globalize_path(extract_dir)
+	var code := -1
+	if OS.get_name() == "Windows":
+		# Use the built-in bsdtar by absolute path: a Git/MSYS "tar" earlier in
+		# PATH is GNU tar and cannot read zips. Fall back to PowerShell's
+		# Expand-Archive when the System32 tar is unavailable or fails.
+		var sys_tar := _system32_path("tar.exe")
+		if not sys_tar.is_empty() and FileAccess.file_exists(sys_tar):
+			code = OS.execute(sys_tar, PackedStringArray(["-xf", zip, "-C", dest]))
+		if code != 0:
+			code = OS.execute("powershell", PackedStringArray([
+				"-NoProfile", "-NonInteractive", "-Command",
+				"Expand-Archive -LiteralPath '%s' -DestinationPath '%s' -Force" % [
+					zip.replace("'", "''"), dest.replace("'", "''"),
+				],
+			]))
+	else:
+		code = OS.execute("unzip", PackedStringArray(["-o", zip, "-d", dest]))
+	if code != 0:
+		_fail("could not extract %s (exit %d)" % [_zip_path, code])
+		return
+	if not _swap_binaries(extract_dir, exe):
+		_fail("could not swap binaries — the install folder may not be writable")
+		return
+	_relaunch(exe)
+
+# Absolute path inside %SystemRoot% ("" when the environment is unknown).
+static func _system32_path(rel: String) -> String:
+	var root := OS.get_environment("SystemRoot")
+	if root.is_empty():
+		root = OS.get_environment("windir")
+	if root.is_empty():
+		return ""
+	return root.path_join(rel)
+
+# Renames the running binary aside, copies the new one into its place and
+# makes it executable. Returns false when anything failed.
+func _swap_binaries(extract_dir: String, exe: String) -> bool:
+	var payload := _find_payload(extract_dir)
+	if payload.is_empty():
+		return false
+	# macOS: payload is the .app bundle; swap the binary inside it so the
+	# bundle layout (Info.plist etc.) stays intact.
+	if OS.get_name() == "macOS" and payload.ends_with(".app"):
+		payload = payload.path_join("Contents/MacOS").path_join(exe.get_file())
+	var old := exe + ".old"
+	# Windows refuses to rename onto an existing file, so clear any leftover
+	# from a previous update first (that binary is dead by now).
+	if FileAccess.file_exists(old):
+		DirAccess.remove_absolute(old)
+	if DirAccess.rename_absolute(exe, old) != OK:
+		return false
+	if DirAccess.copy_absolute(payload, exe) != OK:
+		# Roll back so the app still starts next time.
+		DirAccess.rename_absolute(old, exe)
+		return false
+	if OS.get_name() != "Windows":
+		OS.execute("chmod", PackedStringArray(["+x", ProjectSettings.globalize_path(exe)]))
+	if OS.get_name() == "macOS":
+		# Best effort: ad-hoc re-sign so the replaced binary stays launchable.
+		var bundle := exe.get_base_dir().get_base_dir().get_base_dir()
+		OS.execute("codesign", PackedStringArray(["--force", "--deep", "--sign", "-", bundle]))
+	return true
+
+# The updated artifact inside the extraction folder: on macOS the .app bundle,
+# on Windows the .exe, on Linux the first file (the bare executable).
+func _find_payload(extract_dir: String) -> String:
+	var dir := DirAccess.open(extract_dir)
+	if dir == null:
+		return ""
+	var first_file := ""
+	var exe_file := ""
+	var app_bundle := ""
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if dir.current_is_dir():
+			if OS.get_name() == "macOS" and entry.ends_with(".app") and app_bundle.is_empty():
+				app_bundle = extract_dir.path_join(entry)
+		elif first_file.is_empty():
+			first_file = extract_dir.path_join(entry)
+			if OS.get_name() == "Windows" and entry.get_extension().to_lower() == "exe":
+				exe_file = first_file
+		entry = dir.get_next()
+	dir.list_dir_end()
+	if OS.get_name() == "macOS":
+		return app_bundle
+	return exe_file if not exe_file.is_empty() else first_file
+
+# --- step 4: relaunch --------------------------------------------------------
+
+func _relaunch(exe: String) -> void:
+	updating.emit("restarting")
+	var pid := OS.create_process(exe, PackedStringArray())
+	if pid <= 0:
+		_fail("could not relaunch %s" % exe)
+		return
+	var tree := _owner.get_tree()
+	if tree != null:
+		tree.create_timer(0.6).timeout.connect(_quit_app)
+
+func _quit_app() -> void:
+	if _owner != null and _owner.get_tree() != null:
+		_owner.get_tree().quit()
+
+# Removes the previous update's leftover binary. On Windows the previous
+# instance may still have the renamed binary mapped for a moment after the
+# relaunch, so the delete is retried until the OS releases it.
+func _cleanup_old_binary() -> void:
+	var leftover := OS.get_executable_path() + ".old"
+	if FileAccess.file_exists(leftover):
+		_try_remove_old(leftover, 4)
+
+func _try_remove_old(path: String, attempts_left: int) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	if DirAccess.remove_absolute(path) == OK:
+		return
+	if attempts_left <= 0 or _owner == null or _owner.get_tree() == null:
+		return
+	_owner.get_tree().create_timer(1.5).timeout.connect(_on_old_retry.bind(path, attempts_left - 1))
+
+func _on_old_retry(path: String, attempts_left: int) -> void:
+	_try_remove_old(path, attempts_left)
+
+# --- helpers -----------------------------------------------------------------
+
+static func _is_newer(remote: String, local: String) -> bool:
+	var r := _parse_version(remote)
+	var l := _parse_version(local)
+	for i in range(maxi(r.size(), l.size())):
+		var rv: int = r[i] if i < r.size() else 0
+		var lv: int = l[i] if i < l.size() else 0
+		if rv != lv:
+			return rv > lv
+	return false
+
+# "v1.2.3" / "1.2.3-rc1" -> [1, 2, 3]; non-numeric parts count as 0.
+static func _parse_version(v: String) -> Array:
+	var nums: Array = []
+	for part in v.trim_prefix("v").split("."):
+		var head := part.get_slice("-", 0).get_slice("+", 0)
+		nums.append(int(head) if head.is_valid_int() else 0)
+	return nums
+
+func _fail(reason: String) -> void:
+	_stage = ""
+	update_failed.emit(reason)
+	push_warning("JO: auto-update stopped: %s" % reason)

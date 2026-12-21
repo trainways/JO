@@ -1,0 +1,29 @@
+name: Tests
+
+# Runs JO's regression gates headlessly on every push / pull request, using the
+# same godot-ci image as the release workflow. Exits non-zero if any gate fails.
+#
+#   - The logic gates (model refactor, tooling, onboarding) are self-contained.
+#   - The e2e UI suite reads the real .jo home; its data-dependent checks SKIP
+#     themselves on a bare checkout (see test/e2e_regression.gd), so this stays
+#     green without committing user data. Full e2e coverage runs in a dev
+#     checkout where .jo (skills, models) is present — via ./run_tests.sh.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import assets
+        run: godot --headless --import
+
+      - name: Run regression gates
+        run: bash run_tests.sh

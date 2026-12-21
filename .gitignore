@@ -1,0 +1,8 @@
+# Temp / debug
+.godot/
+build/
+test_suite_analysis/
+.cursor/
+
+tmp/
+.jo

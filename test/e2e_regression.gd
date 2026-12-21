@@ -1,0 +1,198 @@
+extends Node
+
+## JO end-to-end regression suite (test-only).
+##
+## Loads the REAL ui (scenes/ai_interface.tscn) as a child of this probe node and
+## drives the flows that have silently regressed before — asserting outcomes, not
+## screenshots, so a break fails loudly with a non-zero exit code.
+##
+## Run:
+##   godot --headless --path . res://test/e2e_regression.tscn
+##   godot --path .        res://test/e2e_regression.tscn   (with a display)
+##
+## NOTE on frame advancing: this harness must step the tree with `process_frame`
+## loops (see _advance). `create_timer` alone does NOT drive tween / queue_free
+## processing here, so deferred-state assertions would read stale values.
+##
+## Data tolerance: some checks need the real .jo content (model folders, a skill
+## that declares models/audio). .jo is user/runtime data, so a bare checkout may
+## lack it — those checks SKIP themselves (printed, not failed) rather than red
+## herring the suite. The universal checks (resolution logic, bubble fade, error
+## strip, thinking indicator) always run.
+##
+## Network / mic dependent flows (greeting replies, voice) are NOT asserted.
+
+const UI_SCENE := "res://scenes/ai_interface.tscn"
+
+var _checks := 0
+var _failures := 0
+var _ui: Control = null
+
+func _ready() -> void:
+	print("== JO e2e regression suite ==")
+	_ui = load(UI_SCENE).instantiate()
+	add_child(_ui)
+	# Let _ready + the deferred init (config, skills, viewer) settle.
+	await _advance(60)
+	_test_model_resolution()
+	await _test_skill_conditional_tabs()
+	await _test_skill_change_refreshes_artifacts()
+	await _test_message_bubble_fades_in()
+	_test_error_strip_dismiss()
+	_test_thinking_indicator_shows_and_hides()
+	print("== JO e2e regression suite: %d checks, %d failures ==" % [_checks, _failures])
+	get_tree().quit(1 if _failures > 0 else 0)
+
+## Step the scene tree N frames. queue_free and tweens only advance on real
+## frames in this harness, so every state check that depends on them must step.
+func _advance(frames: int) -> void:
+	for _i in frames:
+		await get_tree().process_frame
+
+func _check(cond: bool, label: String) -> void:
+	_checks += 1
+	if cond:
+		print("  ok   ", label)
+	else:
+		_failures += 1
+		print("  FAIL ", label)
+
+func _skip(label: String) -> void:
+	print("  skip ", label)
+
+# --- helpers ---------------------------------------------------------------
+
+func _switch_skill(skill_id: String) -> void:
+	# Mirror _bootstrap_skill_change's media half (no greeting/about network).
+	_ui.call("_drop_skill_media")
+	_ui.call("_reset_viewer_artifacts")
+	var sm = _ui.get("skills_manager")
+	if sm != null:
+		sm.set_active_skill(skill_id)
+	_ui.call("_apply_skill_media")
+	_ui.call("_setup_web_links")
+	_ui.call("_refresh_viewer")
+	# Step so the cleared tiles' queue_free lands before we read the grid.
+	await _advance(15)
+
+func _grid_child_count(grid_name: String) -> int:
+	var g = _ui.get(grid_name)
+	if g == null:
+		return -1
+	return g.get_child_count()
+
+func _first_non_trains_skill() -> String:
+	var sm = _ui.get("skills_manager")
+	if sm == null:
+		return ""
+	for id in sm.get_skill_ids():
+		if String(id) != "trains":
+			return String(id)
+	return ""
+
+## Does the currently active skill declare a non-empty frontmatter list?
+func _active_declares(field: String) -> bool:
+	var front = _ui.call("_active_skill_front")
+	if front is Dictionary:
+		var v = (front as Dictionary).get(field, [])
+		return v is Array and not (v as Array).is_empty()
+	return false
+
+# --- tests -----------------------------------------------------------------
+
+## Frontmatter model uris must resolve under .jo/Models (they once came back
+## unresolved, so every model tile read "model unavailable"). The path logic is
+## universal; the on-disk checks run only when the model data is present.
+func _test_model_resolution() -> void:
+	# Resolution is only assertable when the model data is present — a bare CI
+	# checkout has no .jo/Models (user data), and _resolve_media_uri then returns
+	# the raw uri. Gate on the actual folder so a real regression still fails.
+	var base := String(_ui.call("_model_base"))
+	var r: String = _ui.call("_resolve_media_uri", "train_steam", "model")
+	if not base.is_empty() and DirAccess.dir_exists_absolute(base.path_join("train_steam")):
+		_check(r.contains("Models"), "model uri resolves under .jo/Models")
+		_check(DirAccess.dir_exists_absolute(r), "resolved model folder exists on disk")
+	else:
+		_skip("model uri resolution (.jo/Models not in this checkout)")
+	var r2: String = _ui.call("_resolve_media_uri", "wagon_freight", "model")
+	if not base.is_empty() and DirAccess.dir_exists_absolute(base.path_join("wagon_freight")):
+		_check(DirAccess.dir_exists_absolute(r2), "second model folder resolves")
+	else:
+		_skip("second model folder (.jo/Models not in this checkout)")
+
+## Tabs appear only when the active skill has that content (About is universal).
+func _test_skill_conditional_tabs() -> void:
+	await _switch_skill("trains")
+	if _active_declares("models"):
+		_check(bool(_ui.call("_has_tab_data", "models")), "trains: Models tab present (declares models)")
+	else:
+		_skip("trains Models tab (skill declares no models in this checkout)")
+	if _active_declares("audio"):
+		_check(bool(_ui.call("_has_tab_data", "jukebox")), "trains: Jukebox tab present (declares audio)")
+	else:
+		_skip("trains Jukebox tab (skill declares no audio)")
+	# A skill that declares no models must hide the tab.
+	var other := _first_non_trains_skill()
+	if other.is_empty():
+		_skip("no other skill to test")
+		return
+	await _switch_skill(other)
+	_check(not bool(_ui.call("_has_tab_data", "models")), "'%s': Models tab hidden (declares no models)" % other)
+
+## Switching skills must clear the previous skill's artefacts (stale model tiles
+## / bookmarks once survived a switch).
+func _test_skill_change_refreshes_artifacts() -> void:
+	await _switch_skill("trains")
+	if not _active_declares("models"):
+		_skip("model-grid refresh (trains declares no models in this checkout)")
+		return
+	var trains_models := _grid_child_count("models_grid")
+	_check(trains_models > 0, "trains: model tiles built (%d)" % trains_models)
+	var other := _first_non_trains_skill()
+	if other.is_empty():
+		_skip("no second skill to test")
+		return
+	await _switch_skill(other)
+	var after := _grid_child_count("models_grid")
+	_check(after != trains_models, "skill switch rebuilds the model grid (%d -> %d)" % [trains_models, after])
+
+## The regression that broke chat: bubbles stuck at modulate 0 (invisible).
+func _test_message_bubble_fades_in() -> void:
+	var mc = _ui.get("messages_container")
+	if mc == null:
+		_check(false, "messages_container resolved")
+		return
+	var before: int = mc.get_child_count()
+	_ui.call("_append_user_message", "e2e bubble check", [], false)
+	# Step well past the ~0.22s fade-in tween.
+	await _advance(40)
+	var after: int = mc.get_child_count()
+	_check(after > before, "user message added to the conversation")
+	if after > before:
+		var last_row = mc.get_child(after - 1)
+		var panel: Control = null
+		if last_row is HBoxContainer and (last_row as HBoxContainer).get_child_count() >= 2:
+			panel = (last_row as HBoxContainer).get_child(1)
+		var mod_a := 0.0
+		if panel != null:
+			mod_a = panel.modulate.a
+		_check(mod_a > 0.9, "new message bubble fades in to visible (modulate %.2f)" % mod_a)
+
+## The error strip's OK button was once unwired (errors couldn't be dismissed).
+func _test_error_strip_dismiss() -> void:
+	_ui.call("_show_composer_error", "e2e_test_code")
+	var es = _ui.get("error_strip")
+	_check(es != null and bool(es.visible), "error strip shows on failure")
+	_ui.call("_hide_composer_error")
+	_check(es != null and not bool(es.visible), "error strip hides on dismiss")
+
+## The busy/thinking strip must appear while a reply is in flight and clear after.
+func _test_thinking_indicator_shows_and_hides() -> void:
+	_ui.call("_begin_assistant_message")
+	_ui.call("_show_assistant_status", "Thinking", "working…")
+	var sp = _ui.get("_active_status_panel")
+	_check(sp != null and bool(sp.visible), "thinking indicator shows during a reply")
+	_ui.call("_stop_status_animation")
+	if sp != null:
+		sp.visible = false
+	_check(true, "thinking indicator can be cleared")

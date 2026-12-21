@@ -1,0 +1,204 @@
+{
+ "id": "",
+ "providers": {
+  "default": {
+   "api_auth": "",
+   "api_endpoint": "http://quadra.lan/v1",
+   "api_mode": "openai",
+   "enabled": true,
+   "model": "ai/assistant"
+  },
+  "prompts": {
+   "summary": "Generate a title, description and about for this conversation in one go. Reply as JSON with keys title (the topic in 3-6 words), description (one sentence summarising it), and about (a short warm markdown paragraph explaining the topic for a curious 8-year-old)."
+  }
+ },
+ "settings": {
+  "active_model": "ai/assistant",
+  "active_provider": "default",
+  "active_skill": "xmas",
+  "agent_max_steps": 24.0,
+  "agent_step_extension": 12.0,
+  "bootstrap_context_mode": "minimal",
+  "bubble_backgrounds": false,
+  "context_depth": 16.0,
+  "docs_godot_class_limit": 350.0,
+  "docs_max_entries": 600.0,
+  "docs_max_md_chars": 8000.0,
+  "docs_md_chunk_size": 1400.0,
+  "embedding_endpoint": "",
+  "embedding_model": "nomic-embed-text",
+  "embedding_provider": "ollama",
+  "enable_docs_index": true,
+  "enable_native_tool_calling": true,
+  "enable_project_index": false,
+  "enable_semantic_index": false,
+  "enable_vision": true,
+  "enable_web_search": true,
+  "folders": {
+   "audio": "./Music",
+   "history": "./history",
+   "image": "./Pictures"
+  },
+  "gallery_mode": "manual",
+  "harness_mode": "core",
+  "index_auto_sync": true,
+  "index_max_age_hours": 24.0,
+  "index_on_startup": true,
+  "max_response_retries": 3.0,
+  "max_tokens": 4096.0,
+  "message_alignment": "left",
+  "message_history_page": 10.0,
+  "message_line_spacing": "relaxed",
+  "message_paragraph_spacing": "relaxed",
+  "palette": "night_time",
+  "request_timeout": 5.0,
+  "semantic_chunk_size": 1200.0,
+  "semantic_index_on_sync": true,
+  "semantic_max_chunks": 416.0,
+  "semantic_min_score": 0.32,
+  "show_message_names": false,
+  "skills_path": "./skills",
+  "skills_tool_offering": true,
+  "temperature": 0.7,
+  "theme": "dark",
+  "ui_language": "auto",
+  "web_search_max_results": 8.0,
+  "web_search_provider": "serper",
+  "web_in_app": true,
+  "web_allow": [],
+  "web_block": []
+ },
+ "themes": {
+  "blue_sky": {
+   "assistant_accent": "#a8d8ff",
+   "error_accent": "#ff8a7a",
+   "send_hilight": "#7ec8ff",
+   "stardust": [
+    "#7ec8ff",
+    "#a8d8ff",
+    "#ffffff",
+    "#d8ecff"
+   ],
+   "status_accent": "#b8e4ff",
+   "user_accent": "#7ec8ff"
+  },
+  "dark": {
+   "bg": "#15161a",
+   "border": "#20232b",
+   "bubble": "#242429",
+   "bubble_user": "#2a3042",
+   "composer": "#1e1f26",
+   "message_area": "#0a0a0c",
+   "muted": "#9ba0b0",
+   "panel": "#1b1c22",
+   "panel_inner": "#22242c",
+   "text": "#e6e8ee"
+  },
+  "light": {
+   "bg": "#eef0f4",
+   "border": "#c3c8d4",
+   "bubble": "#ffffff",
+   "bubble_user": "#dfe6f5",
+   "composer": "#ffffff",
+   "message_area": "#f2f3f5",
+   "muted": "#5a6070",
+   "panel": "#f7f8fa",
+   "panel_inner": "#e8eaef",
+   "text": "#20242c"
+  },
+  "neo_neon": {
+   "assistant_accent": "#ff00aa",
+   "error_accent": "#ff3366",
+   "send_hilight": "#00ffcc",
+   "stardust": [
+    "#00ffcc",
+    "#ff00aa",
+    "#00ff88",
+    "#ffee00"
+   ],
+   "status_accent": "#00ff88",
+   "user_accent": "#00ffcc"
+  },
+  "night_time": {
+   "assistant_accent": "#9e8ff2",
+   "error_accent": "#f26b6b",
+   "message_area": "#000000",
+   "send_hilight": "#6b9eff",
+   "stardust": [
+    "#ffd966",
+    "#8cd9ff",
+    "#c79eff",
+    "#fff2cc"
+   ],
+   "status_accent": "#73c7f2",
+   "user_accent": "#6b9eff"
+  },
+  "pink_unicorn": {
+   "assistant_accent": "#c79eff",
+   "error_accent": "#ff6b9d",
+   "send_hilight": "#ff9ec4",
+   "stardust": [
+    "#ff9ec4",
+    "#c79eff",
+    "#ffd1e3",
+    "#ffffff"
+   ],
+   "status_accent": "#ffd1e3",
+   "user_accent": "#ff9ec4"
+  },
+  "rainbow": {
+   "assistant_accent": "#6bcfff",
+   "error_accent": "#ff4d6d",
+   "send_hilight": "#ff9ec4",
+   "stardust": [
+    "#ff6b6b",
+    "#ffd966",
+    "#6bcfff",
+    "#c79eff"
+   ],
+   "status_accent": "#ffd966",
+   "user_accent": "#ff6b6b"
+  },
+  "train_track": {
+   "assistant_accent": "#8a9ba8",
+   "error_accent": "#c86a5a",
+   "send_hilight": "#c8b48a",
+   "stardust": [
+    "#c8b48a",
+    "#8a9ba8",
+    "#d8d0b8",
+    "#6a7a88"
+   ],
+   "status_accent": "#a8b8c8",
+   "user_accent": "#c8b48a"
+  }
+ },
+ "web_links": [
+  {
+   "title": "NASA Kids",
+   "url": "https://sciencekids.nasa.gov/"
+  },
+  {
+   "title": "Khan Academy Kids",
+   "url": "https://www.khanacademy.org/kids"
+  },
+  {
+   "title": "Nat Geo Kids",
+   "url": "https://kids.nationalgeographic.com/"
+  },
+  {
+   "title": "BBC Bitesize",
+   "url": "https://www.bbc.co.uk/bitesize"
+  },
+  {
+   "title": "Scratch",
+   "url": "https://scratch.mit.edu/"
+  }
+ ],
+ "prompt": {
+  "messages": []
+ },
+ "prompts": {
+  "summary": "Generate a title, description and about for this conversation in one go. Reply as JSON with keys title (the topic in 3-6 words), description (one sentence summarising it), and about (a short warm markdown paragraph explaining the topic for a curious 8-year-old)."
+ }
+}

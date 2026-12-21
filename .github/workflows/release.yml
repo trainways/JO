@@ -1,0 +1,73 @@
+name: Release
+
+# Builds JO for Linux / Windows / macOS with headless Godot 4.8 and attaches
+# the zips to a GitHub Release. Trigger by pushing a tag (v0.1.0, v0.2.0, ...).
+# workflow_dispatch re-runs the build for an already-pushed tag.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to (re)build, e.g. v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: "Linux"
+            out: jo-linux.zip
+          - preset: "Windows Desktop"
+            out: jo-windows.zip
+          - preset: "macOS"
+            out: jo-macos.zip
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Import assets
+        run: godot --headless --import
+
+      - name: Export ${{ matrix.preset }}
+        run: |
+          mkdir -p build
+          godot --headless --export-release "${{ matrix.preset }}" "build/${{ matrix.out }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.out }}
+          path: build/${{ matrix.out }}
+          if-no-files-found: error
+
+  release:
+    needs: export
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: jo-*.zip
+          merge-multiple: true
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          cat > notes.md <<'EOF'
+          Cross-platform builds of JO.
+
+          - jo-linux.zip: Linux x86_64
+          - jo-windows.zip: Windows x86_64
+          - jo-macos.zip: macOS (unsigned build - right-click > Open on first launch, or codesign locally)
+          EOF
+          gh release create "$TAG" dist/*.zip --title "JO $TAG" --notes-file notes.md

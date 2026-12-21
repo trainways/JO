@@ -43,6 +43,8 @@ const AppPaths := preload("res://scripts/app_paths.gd")
 @onready var error_strip: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip
 @onready var error_label: Label = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip/ErrorLabel
 @onready var error_ok_button: Button = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip/ErrorOkButton
+@onready var update_strip: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/UpdateStrip
+@onready var update_label: Label = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/UpdateStrip/UpdateLabel
 @onready var composer_icons: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons
 @onready var busy_pole: Control = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons/BusyPole
 @onready var context_name_label: Label = $RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader/ContextNameLabel
@@ -3676,12 +3678,55 @@ func _animate_to_fullscreen() -> void:
 # Self-update from GitHub Releases (exported builds only — see
 # scripts/auto_updater.gd). start() is a no-op in the editor.
 var auto_updater: RefCounted = null
+var _update_version := ""
 
 func _start_auto_updater() -> void:
 	if auto_updater == null:
 		auto_updater = preload("res://scripts/auto_updater.gd").new()
 		auto_updater.setup(self, config_manager)
+		auto_updater.update_available.connect(_on_update_available)
+		auto_updater.updating.connect(_on_update_progress)
+		auto_updater.update_failed.connect(_on_update_failed)
 	auto_updater.start()
+
+# Guided-update notices in the composer status slot (same home as errors):
+# the flow itself is automatic — the strip just tells the user what is
+# happening, so a restart never comes out of nowhere.
+func _on_update_available(version: String) -> void:
+	_update_version = version
+
+func _on_update_progress(step: String) -> void:
+	match step:
+		"downloading":
+			_show_update_strip(_tr("update.downloading", [_update_version]))
+		"installing":
+			_show_update_strip(_tr("update.installing", [_update_version]))
+		"restarting":
+			_show_update_strip(_tr("update.restarting"))
+		_:
+			_show_update_strip(step)
+
+func _on_update_failed(_reason: String) -> void:
+	# The detail stays in the logs; the user gets the calm version.
+	_show_update_strip(_tr("update.failed"))
+	var t := get_tree().create_timer(8.0)
+	t.timeout.connect(_hide_update_strip)
+
+func _show_update_strip(text: String) -> void:
+	if update_label != null:
+		update_label.text = text
+	if composer_icons != null:
+		composer_icons.visible = false
+	if busy_pole != null:
+		busy_pole.visible = false
+	if update_strip != null:
+		update_strip.visible = true
+
+func _hide_update_strip() -> void:
+	if update_strip != null:
+		update_strip.visible = false
+	if composer_icons != null:
+		composer_icons.visible = not _request_busy
 
 # --- gallery masonry ---------------------------------------------------------
 
@@ -5459,6 +5504,8 @@ func initialize_ui() -> void:
 	# height so swapping between them never resizes the composer.
 	if error_strip != null:
 		error_strip.custom_minimum_size = Vector2(0, 44)
+	if update_strip != null:
+		update_strip.custom_minimum_size = Vector2(0, 44)
 	_setup_voice_ui()
 	setup_skills_dropdown()
 	_update_capability_toggles()

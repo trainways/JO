@@ -418,5 +418,9 @@
   "models.zoom_in": "Zoom in",
   "models.zoom_out": "Zoom out",
   "models.close": "Close",
-  "models.unavailable": "This model isn't ready yet."
+  "models.unavailable": "This model isn't ready yet.",
+  "update.downloading": "JO is downloading an update (%s)…",
+  "update.installing": "JO is installing the update (%s)…",
+  "update.restarting": "Update installed — restarting JO…",
+  "update.failed": "Couldn't update — we'll try again next time."
 }

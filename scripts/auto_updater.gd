@@ -91,6 +91,13 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 
 func _handle_release_info(code: int, body: PackedByteArray) -> void:
 	if code != 200:
+		if code == 404:
+			# The latest endpoint 404s when no release has ever been published
+			# (and for unknown/private repos). Nothing to update from yet — stay
+			# quiet for the user, keep a log line for the operator.
+			_stage = ""
+			push_warning("JO: auto-update: no releases found (GitHub 404)")
+			return
 		_fail("GitHub API returned %d" % code)
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
@@ -117,7 +124,7 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 	_url = url
 	_zip_path = "user://updates/jo-%s.zip" % _version
 	update_available.emit(_version)
-	updating.emit("downloading %s" % _version)
+	updating.emit("downloading")
 	_stage = "download"
 	_request(_url, PackedStringArray())
 
@@ -134,7 +141,7 @@ func _handle_zip_downloaded(code: int, body: PackedByteArray) -> void:
 		return
 	out.store_buffer(body)
 	out.close()
-	updating.emit("installing %s" % _version)
+	updating.emit("installing")
 	_extract_and_swap()
 
 # --- step 3: extract + swap --------------------------------------------------

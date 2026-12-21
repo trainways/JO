@@ -37,6 +37,17 @@ jobs:
       - name: Import assets
         run: godot --headless --import
 
+      - name: Stamp version from tag
+        # The updater compares the release tag against the version embedded in
+        # the build (application/config/version). Stamping it from the tag
+        # keeps the two in lockstep — a stale embedded version would make the
+        # installed build re-download the same release on every startup.
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then TAG="${{ inputs.tag }}"; else TAG="${GITHUB_REF_NAME}"; fi
+          VER="${TAG#v}"
+          sed -i "s|^config/version=.*|config/version=\"$VER\"|" project.godot
+          grep "^config/version=" project.godot
+
       - name: Export ${{ matrix.preset }}
         run: |
           mkdir -p build

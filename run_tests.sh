@@ -70,6 +70,8 @@ run_gate "onboarding" \
 	"$GODOT" --headless --path . --script res://test/onboarding_probe.gd
 run_gate "home args (--home / --name)" \
 	"$GODOT" --headless --path . --script res://test/home_args_probe.gd
+run_gate "auto-update" \
+	"$GODOT" --headless --path . res://test/auto_update_probe.tscn
 
 # --- Node-scene gates (run via .tscn; they get_tree().quit(<code>)) ----------
 run_gate "e2e regression (UI)" \

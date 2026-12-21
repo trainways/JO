@@ -48,6 +48,22 @@ jobs:
           sed -i "s|^config/version=.*|config/version=\"$VER\"|" project.godot
           grep "^config/version=" project.godot
 
+      - name: Install export templates
+        # GitHub Actions runs container jobs as a non-root user (HOME=/github/home),
+        # while godot-ci bakes its export templates into /root — unreadable here.
+        # Install the matching official templates into $HOME instead. Pinned to
+        # the container image's Godot version — bump both together.
+        run: |
+          TDIR="$HOME/.local/share/godot/export_templates/4.8.stable"
+          if [ -z "$(ls -A "$TDIR" 2>/dev/null)" ]; then
+            wget -q https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz -O /tmp/tpl.tpz
+            unzip -q /tmp/tpl.tpz "templates/*" -d /tmp/tpl
+            mkdir -p "$TDIR"
+            mv /tmp/tpl/templates/* "$TDIR"/
+            rm -rf /tmp/tpl /tmp/tpl.tpz
+          fi
+          ls "$TDIR" | head -4
+
       - name: Export ${{ matrix.preset }}
         run: |
           mkdir -p build

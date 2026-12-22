@@ -3658,6 +3658,11 @@ func _animate_to_fullscreen() -> void:
 # failure offers a calm "try again / keep using JO" choice.
 var auto_updater: RefCounted = null
 var _update_modal: Node = null
+# True once an update has actually been announced (update_available). A failure
+# before that — typically the launch check failing to reach GitHub — is logged
+# and retried next launch, not shown as an alarming modal (the user may well be
+# on the latest version already, with nothing to update).
+var _update_announced := false
 
 func _start_auto_updater() -> void:
 	if _update_modal == null:
@@ -3675,6 +3680,7 @@ func _start_auto_updater() -> void:
 	auto_updater.start()
 
 func _on_update_available(version: String) -> void:
+	_update_announced = true
 	if _update_modal != null:
 		_update_modal.show_update(version)
 
@@ -3687,7 +3693,11 @@ func _on_update_progress_data(percent: float, eta_seconds: int) -> void:
 		_update_modal.set_progress(percent, eta_seconds)
 
 func _on_update_failed(kind: String) -> void:
-	if _update_modal != null:
+	# Only surface the modal when an update was actually found and the attempt
+	# failed. A failed launch check (couldn't reach GitHub) is logged by the
+	# updater and retried next launch — no alarming modal when there may be
+	# nothing to update anyway.
+	if _update_announced and _update_modal != null:
 		_update_modal.show_error(kind)
 
 func _on_update_retry() -> void:

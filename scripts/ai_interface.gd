@@ -3676,6 +3676,7 @@ func _start_auto_updater() -> void:
 		auto_updater.update_available.connect(_on_update_available)
 		auto_updater.updating.connect(_on_update_progress)
 		auto_updater.update_failed.connect(_on_update_failed)
+		auto_updater.update_progress.connect(_on_update_progress_data)
 	auto_updater.start()
 
 func _on_update_available(version: String) -> void:
@@ -3685,6 +3686,10 @@ func _on_update_available(version: String) -> void:
 func _on_update_progress(step: String) -> void:
 	if _update_modal != null:
 		_update_modal.set_stage(step)
+
+func _on_update_progress_data(percent: float, eta_seconds: int) -> void:
+	if _update_modal != null:
+		_update_modal.set_progress(percent, eta_seconds)
 
 func _on_update_failed(kind: String) -> void:
 	if _update_modal != null:

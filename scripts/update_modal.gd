@@ -2,9 +2,10 @@ extends Node
 ## The update modal — a kid-friendly, full-screen "JO is updating" overlay.
 ##
 ## Greys out the app (an input-swallowing blocker), shows a centred card with
-## the current stage, an indeterminate progress bar while downloading, and an
-## elapsed timer. On failure it swaps to a calm message with "Try again" /
-## "Keep using JO" — the child can always carry on using the app.
+## the current stage, a determinate progress bar while downloading (percent of
+## bytes + a rolling ETA), and an elapsed timer otherwise. On failure it swaps
+## to a calm message with "Try again" / "Keep using JO" — the child can always
+## carry on using the app.
 ##
 ## Dependency-injected like the other lightboxes: the host supplies the tree.
 ## Text comes from the locale manager (TranslationServer holds no translations
@@ -28,7 +29,11 @@ var _buttons: HBoxContainer = null
 var _version := ""
 var _elapsed_s := 0.0
 var _timer: Timer = null
-var _bar_tween: Tween = null
+# Progress state, driven by the updater's update_progress signal.
+var _current_stage := ""
+var _percent := 0.0
+var _eta_s := -1
+var _has_progress := false
 
 func setup(host: Control, locale_mgr: RefCounted) -> void:
 	_host = host
@@ -54,10 +59,16 @@ func show_update(version: String) -> void:
 		return
 	_build()
 	_elapsed_s = 0.0
+	_percent = 0.0
+	_eta_s = -1
+	_has_progress = false
 	_set_stage("checking")
 	_start_timer()
 
 func _reset_to_progress_view() -> void:
+	_has_progress = false
+	_percent = 0.0
+	_eta_s = -1
 	if _error_label != null:
 		_error_label.visible = false
 	if _buttons != null:
@@ -66,6 +77,10 @@ func _reset_to_progress_view() -> void:
 		_stage_label.visible = true
 	if _timer_label != null:
 		_timer_label.visible = true
+	if _bar != null:
+		_bar.value = 0.0
+		_bar.visible = false
+	_refresh_time_label()
 
 ## Update the stage: "checking" / "downloading" / "installing" / "restarting".
 func set_stage(step: String) -> void:
@@ -77,7 +92,7 @@ func show_error(kind: String) -> void:
 	if not is_open():
 		_build()
 	_stop_timer()
-	_set_bar_active(false)
+	_has_progress = false
 	if _error_label != null:
 		_error_label.text = _tr("update.error." + kind)
 		_error_label.visible = true
@@ -95,7 +110,6 @@ func dismiss() -> void:
 	if not is_open():
 		return
 	_stop_timer()
-	_set_bar_active(false)
 	var overlay := _overlay
 	_overlay = null
 	_panel = null
@@ -106,31 +120,33 @@ func dismiss() -> void:
 # --- internals ---------------------------------------------------------------
 
 func _set_stage(step: String) -> void:
+	_current_stage = step
 	if _stage_label != null:
 		_stage_label.text = _tr("update.stage." + step)
-	# The bar only animates during the (long) download; the other stages are quick.
-	_set_bar_active(step == "downloading")
+	# The determinate bar belongs to the download; the other stages are quick.
+	if _bar != null:
+		_bar.visible = step == "downloading"
+		if step != "downloading":
+			_bar.value = 0.0
+			_has_progress = false
+	_refresh_time_label()
 
-func _set_bar_active(active: bool) -> void:
-	if _bar == null:
+## Live download progress: percent complete (0-100) + rolling ETA seconds
+## (-1 when not yet estimable). Drives the determinate bar + the readout.
+func set_progress(percent: float, eta_seconds: int) -> void:
+	if not is_open():
 		return
-	_bar.visible = active
-	if active:
-		if _bar_tween != null and _bar_tween.is_valid():
-			return
-		_bar.value = 0.0
-		_bar_tween = _bar.create_tween().set_loops()
-		_bar_tween.tween_property(_bar, "value", 100.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_bar_tween.tween_property(_bar, "value", 0.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	else:
-		if _bar_tween != null:
-			_bar_tween.kill()
-			_bar_tween = null
-		_bar.value = 0.0
+	_percent = clampf(percent, 0.0, 100.0)
+	_eta_s = eta_seconds
+	_has_progress = true
+	if _bar != null:
+		_bar.visible = true
+		_bar.value = _percent
+	_refresh_time_label()
 
 func _start_timer() -> void:
 	_elapsed_s = 0.0
-	_update_timer_label()
+	_refresh_time_label()
 	if _timer != null:
 		_timer.stop()
 	else:
@@ -142,10 +158,22 @@ func _start_timer() -> void:
 
 func _on_timer_tick() -> void:
 	_elapsed_s += 0.5
-	_update_timer_label()
+	_refresh_time_label()
 
-func _update_timer_label() -> void:
-	if _timer_label != null:
+## The readout line: during the download it shows percent + rolling ETA; the
+## other stages show elapsed time.
+func _refresh_time_label() -> void:
+	if _timer_label == null:
+		return
+	if _current_stage == "downloading" and _has_progress:
+		var text := _tr("update.percent", [int(_percent)])
+		if _eta_s >= 0:
+			if _eta_s <= 1:
+				text += " · " + _tr("update.almost")
+			else:
+				text += " · " + _tr("update.eta", ["%d:%02d" % [_eta_s / 60, _eta_s % 60]])
+		_timer_label.text = text
+	else:
 		_timer_label.text = _tr("update.elapsed", ["%d:%02d" % [int(_elapsed_s) / 60, int(_elapsed_s) % 60]])
 
 func _stop_timer() -> void:

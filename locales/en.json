@@ -431,5 +431,8 @@
   "update.error.unknown": "Something went wrong updating. You can keep using JO — I'll try again next time.",
   "update.retry": "Try again",
   "update.continue": "Keep using JO",
-  "update.elapsed": "%s elapsed"
+  "update.elapsed": "%s elapsed",
+  "update.percent": "%d%%",
+  "update.eta": "~%s left",
+  "update.almost": "almost there…"
 }

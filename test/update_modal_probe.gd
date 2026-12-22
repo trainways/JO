@@ -9,7 +9,7 @@ const UpdateModal := preload("res://scripts/update_modal.gd")
 
 ## Keep in sync when adding checks: a script error mid-probe aborts the rest
 ## of it silently, which would otherwise run fewer checks and still exit 0.
-const EXPECTED_CHECKS := 11
+const EXPECTED_CHECKS := 12
 
 var _checks := 0
 var _failures := 0
@@ -44,6 +44,8 @@ func _test(modal: Node) -> void:
 	_check(modal.is_open(), "show_update opens the modal")
 	modal.set_stage("downloading")
 	_check(modal._bar.visible, "downloading stage shows the progress bar")
+	modal.set_progress(45.0, 12)
+	_check(is_equal_approx(modal._bar.value, 45.0), "set_progress drives the bar value")
 	modal.show_error("network")
 	_check(modal._error_label.visible, "error view shows the message")
 	_check(modal._buttons.visible, "error view shows the buttons")

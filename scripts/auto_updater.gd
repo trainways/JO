@@ -22,6 +22,9 @@ extends RefCounted
 signal update_available(version: String)
 signal update_failed(kind: String)
 signal updating(step: String)
+# Live download progress: percent complete (0-100) + a rolling ETA in seconds
+# (-1 when it can't be estimated yet, e.g. before any bytes have arrived).
+signal update_progress(percent: float, eta_seconds: int)
 
 const DEFAULT_REPO := "trainways/Jo"
 # PackedStringArray(...) is not a constant expression, so this can't be const.
@@ -45,6 +48,10 @@ var _stage := ""
 var _version := ""
 var _url := ""
 var _zip_path := ""
+# Download progress state (file-download mode + a polling timer).
+var _total_bytes := 0
+var _progress_timer: Timer = null
+var _rate_samples: Array = []
 
 func setup(owner: Node, config_mgr: RefCounted = null) -> void:
 	_owner = owner
@@ -70,6 +77,10 @@ func start() -> void:
 		var configured := String(_config.get_setting("update_repo", DEFAULT_REPO)).strip_edges()
 		if not configured.is_empty():
 			repo = configured
+	# The check must run in body mode — a previous update may have left the
+	# shared HTTPRequest in file-download mode.
+	_http.set_download_file("")
+	_http.set_keep_partial_download(false)
 	_stage = "check"
 	_request("https://api.github.com/repos/%s/releases/latest" % repo, API_HEADERS)
 
@@ -114,33 +125,94 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 		return
 	var asset_name := String(ASSET_BY_OS[os_name])
 	var url := ""
+	var size := 0
 	for asset in parsed.get("assets", []):
 		if asset is Dictionary and String(asset.get("name", "")) == asset_name:
 			url = String(asset.get("browser_download_url", ""))
+			size = int(asset.get("size", 0))
 	if url.is_empty():
 		_fail("unknown", "release %s has no %s asset" % [tag, asset_name])
 		return
 	_version = tag.trim_prefix("v")
 	_url = url
 	_zip_path = "user://updates/jo-%s.zip" % _version
+	_total_bytes = size
 	update_available.emit(_version)
 	updating.emit("downloading")
 	_stage = "download"
-	_request(_url, PackedStringArray())
+	_begin_download()
 
 # --- step 2: zip download ----------------------------------------------------
 
-func _handle_zip_downloaded(code: int, body: PackedByteArray) -> void:
-	if code != 200 or body.is_empty():
+## Download the zip straight to disk in chunks (file mode), keeping the partial
+## file so get_downloaded_bytes() can report live progress. A polling timer
+## emits update_progress (percent + rolling ETA) while it runs.
+func _begin_download() -> void:
+	DirAccess.make_dir_recursive_absolute("user://updates")
+	_http.set_download_file(ProjectSettings.globalize_path(_zip_path))
+	_http.set_download_chunk_size(65536)
+	_http.set_keep_partial_download(true)
+	_rate_samples.clear()
+	if _progress_timer == null:
+		_progress_timer = Timer.new()
+		_progress_timer.wait_time = 0.25
+		_progress_timer.timeout.connect(_on_progress_tick)
+		_owner.add_child(_progress_timer)
+	_progress_timer.start()
+	_request(_url, PackedStringArray())
+
+func _on_progress_tick() -> void:
+	if _http == null or _total_bytes <= 0:
+		return
+	var downloaded := _http.get_downloaded_bytes()
+	var now_ms := Time.get_ticks_msec()
+	_rate_samples.append([now_ms, downloaded])
+	# Keep a ~2s rolling window so the ETA tracks the current speed.
+	while _rate_samples.size() > 1 and now_ms - int(_rate_samples[0][0]) > 2000:
+		_rate_samples.remove_at(0)
+	var percent := clampf(float(downloaded) / float(_total_bytes) * 100.0, 0.0, 100.0)
+	var eta := -1
+	if _rate_samples.size() >= 2:
+		var first: Array = _rate_samples[0]
+		var last: Array = _rate_samples[_rate_samples.size() - 1]
+		# Only estimate once the window is entirely within active downloading
+		# (its oldest sample already has bytes). A window that still spans the
+		# connection-setup phase drags the rate down and reads absurdly high at
+		# the start (e.g. "1:28 left" for a download that takes seconds).
+		if int(first[1]) > 0:
+			var dt := (float(last[0]) - float(first[0])) / 1000.0
+			if dt > 0.05:
+				var rate := (float(last[1]) - float(first[1])) / dt  # bytes/sec
+				if rate > 0.0:
+					eta = int(ceil(float(_total_bytes - downloaded) / rate))
+	update_progress.emit(percent, eta)
+
+func _stop_progress() -> void:
+	if _progress_timer != null:
+		_progress_timer.stop()
+	if _http != null:
+		_http.set_download_file("")
+		_http.set_keep_partial_download(false)
+
+func _handle_zip_downloaded(code: int, _body: PackedByteArray) -> void:
+	# The zip was written by HTTPRequest (file mode), not the response body.
+	_stop_progress()
+	if code != 200:
 		_fail("download", "download failed (HTTP %d)" % code)
 		return
-	DirAccess.make_dir_recursive_absolute("user://updates")
-	var out := FileAccess.open(_zip_path, FileAccess.WRITE)
-	if out == null:
-		_fail("write", "could not write %s" % _zip_path)
+	if not FileAccess.file_exists(_zip_path):
+		_fail("download", "downloaded file missing")
 		return
-	out.store_buffer(body)
-	out.close()
+	var f := FileAccess.open(_zip_path, FileAccess.READ)
+	var got := f.get_length() if f != null else 0
+	if f != null:
+		f.close()
+	if got <= 0:
+		_fail("download", "downloaded file is empty")
+		return
+	if _total_bytes > 0 and got != _total_bytes:
+		_fail("download", "size mismatch (got %d, expected %d)" % [got, _total_bytes])
+		return
 	updating.emit("installing")
 	_extract_and_swap()
 
@@ -298,5 +370,6 @@ static func _parse_version(v: String) -> Array:
 
 func _fail(kind: String, reason: String) -> void:
 	_stage = ""
+	_stop_progress()
 	update_failed.emit(kind)
 	push_warning("JO: auto-update stopped [%s]: %s" % [kind, reason])

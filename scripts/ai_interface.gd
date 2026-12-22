@@ -381,6 +381,7 @@ func _apply_composer_styles() -> void:
 	prompt_focus.content_margin_bottom = 8.0
 	prompt_text_edit.add_theme_stylebox_override("focus", prompt_focus)
 	autocomplete_panel.visible = false
+	_make_autocomplete_floating()
 	_update_history_popup_styles()
 
 # Errors live in the composer strip (replacing the action icons / pole),
@@ -510,6 +511,7 @@ func _on_dock_resized() -> void:
 	var compact: bool = size.x < 360
 	prompt_text_edit.custom_minimum_size.y = 56 if compact else 64
 	_update_autocomplete_height()
+	_position_autocomplete()
 
 func _update_autocomplete_height() -> void:
 	if not autocomplete_panel.visible:
@@ -517,6 +519,32 @@ func _update_autocomplete_height() -> void:
 		return
 	var max_h: float = mini(float(AUTOCOMPLETE_MAX_HEIGHT), maxf(size.y * 0.28, 72.0))
 	autocomplete_scroll.custom_minimum_size = Vector2(0, max_h)
+
+## The @ / autocomplete popup floats above the composer (reparented to the scene
+## root) so showing it never reflows the composer or the message list.
+func _make_autocomplete_floating() -> void:
+	if autocomplete_panel == null:
+		return
+	autocomplete_panel.reparent(self)
+	autocomplete_panel.z_index = 100
+
+## Park the floating autocomplete directly above the composer, spanning its
+## width. Height mirrors _update_autocomplete_height (capped scroll + margins).
+func _position_autocomplete() -> void:
+	if autocomplete_panel == null or not autocomplete_panel.visible:
+		return
+	if composer_panel == null:
+		return
+	var composer_rect := composer_panel.get_global_rect()
+	if composer_rect.size == Vector2.ZERO:
+		return
+	var max_h: float = mini(float(AUTOCOMPLETE_MAX_HEIGHT), maxf(size.y * 0.28, 72.0))
+	var panel_h: float = max_h + 12.0
+	autocomplete_panel.size = Vector2(composer_rect.size.x, panel_h)
+	autocomplete_panel.global_position = Vector2(
+		composer_rect.position.x,
+		composer_rect.position.y - panel_h - 6.0
+	)
 
 func _tr(key: String, args: Array = []) -> String:
 	if locale_manager:
@@ -2104,6 +2132,7 @@ func _render_autocomplete_items() -> void:
 	_highlight_autocomplete_selection()
 	autocomplete_panel.visible = true
 	_update_autocomplete_height()
+	_position_autocomplete()
 
 func _highlight_autocomplete_selection() -> void:
 	for index in _autocomplete_buttons.size():

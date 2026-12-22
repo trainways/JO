@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _test_message_bubble_fades_in()
 	_test_error_strip_dismiss()
 	_test_thinking_indicator_shows_and_hides()
+	await _test_autocomplete_floats()
 	print("== JO e2e regression suite: %d checks, %d failures ==" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -196,3 +197,30 @@ func _test_thinking_indicator_shows_and_hides() -> void:
 	if sp != null:
 		sp.visible = false
 	_check(true, "thinking indicator can be cleared")
+
+## The @ / autocomplete popup must float above the composer (reparented to the
+## scene root) so showing it never reflows the composer or the message list.
+func _test_autocomplete_floats() -> void:
+	var ac = _ui.get("autocomplete_panel")
+	if ac == null:
+		_check(false, "autocomplete_panel resolved")
+		return
+	_check(ac.get_parent() == _ui, "autocomplete floats on the scene root (out of the composer flow)")
+	var composer = _ui.get("composer_panel")
+	if composer == null:
+		_check(false, "composer_panel resolved")
+		return
+	var before_rect: Rect2 = composer.get_global_rect()
+	_ui.set("_autocomplete_items", [
+		{"category": "trains", "title": "Test item", "description": "a suggestion", "insert": "@test"},
+		{"category": "trains", "title": "Second", "description": "another", "insert": "@second"}
+	])
+	_ui.call("_render_autocomplete_items")
+	await _advance(3)
+	_check(bool(ac.visible), "autocomplete shows with items")
+	var after_rect: Rect2 = composer.get_global_rect()
+	_check(after_rect == before_rect, "showing the autocomplete does not shift the composer")
+	var ac_rect: Rect2 = ac.get_global_rect()
+	_check(ac_rect.end.y <= before_rect.position.y + 1.0,
+		"autocomplete floats above the composer (bottom %.0f <= composer top %.0f)" % [ac_rect.end.y, before_rect.position.y])
+	_ui.call("_hide_autocomplete")

@@ -14,9 +14,9 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
 - [ ] The composer height must stay consistent — never grow needlessly. Anything
       that appears/disappears (autocomplete, attachments, busy pole, status)
       must overlay or reserve space, never push the layout.
-- [ ] '@' mentions and '/' commands must use the SAME mechanism: a floating
-      popup that overlays. Neither may shift the layout (nothing but a user
-      resize moves the panes).
+- [x] '@' mentions and '/' commands use the SAME mechanism: a floating popup
+      (reparented to the scene root, z-index above the panes) that overlays the
+      composer. Verified it never shifts the composer/message layout (e2e check).
 - [ ] Add a floating "jump to bottom" button — bottom-right, overlay, visible
       only when the conversation is scrolled up. Not part of the layout.
 

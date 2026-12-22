@@ -2,50 +2,161 @@ extends RefCounted
 
 # Persists chat sessions to disk.
 
-const HISTORY_PATH := "user://ai_assistant_plugin/chat_history.json"
 const MAX_SESSIONS := 40
 const MAX_MESSAGES := 150
+# Legacy single-file store, migrated once into history_dir (see _migrate_legacy_store).
+const LEGACY_PATH := "user://ai_assistant_plugin/chat_history.json"
 
 var sessions: Array = []
 var active_session_id: String = ""
+# Canonical store: one JSON file per conversation under this dir (set by the host
+# via set_history_dir before load_history). Empty disables persistence.
+var history_dir := ""
+
+func set_history_dir(dir: String) -> void:
+	history_dir = dir
+	if not dir.is_empty() and not DirAccess.dir_exists_absolute(dir):
+		DirAccess.make_dir_recursive_absolute(dir)
 
 func load_history() -> void:
 	sessions = []
 	active_session_id = ""
-	if not FileAccess.file_exists(HISTORY_PATH):
-		create_session("Nuevo chat")
+	_migrate_legacy_store()
+	if history_dir.is_empty():
+		create_session("New chat")
 		return
-	var file := FileAccess.open(HISTORY_PATH, FileAccess.READ)
+	var dir := DirAccess.open(history_dir)
+	if dir == null:
+		create_session("New chat")
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		if not dir.current_is_dir() and entry.ends_with(".json"):
+			var session := _read_session_file(history_dir.path_join(entry))
+			if not session.is_empty():
+				_normalize_session(session)
+				sessions.append(session)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	if sessions.is_empty():
+		create_session("New chat")
+	else:
+		# The most recently updated conversation is the active one.
+		var newest: Dictionary = sessions[0]
+		for s in sessions:
+			if int(s.get("updated_at", 0)) > int(newest.get("updated_at", 0)):
+				newest = s
+		active_session_id = String(newest.get("id", ""))
+
+func save_history() -> void:
+	if history_dir.is_empty():
+		return
+	if not DirAccess.dir_exists_absolute(history_dir):
+		DirAccess.make_dir_recursive_absolute(history_dir)
+	for session in sessions:
+		_write_session_file(session)
+
+## One-time migration: fold the legacy single-file user:// store into
+## per-conversation files under history_dir, then remove the legacy file (the
+## operator chose move-and-delete over keeping a backup).
+func _migrate_legacy_store() -> void:
+	if history_dir.is_empty() or not FileAccess.file_exists(LEGACY_PATH):
+		return
+	var file := FileAccess.open(LEGACY_PATH, FileAccess.READ)
 	if file == null:
-		create_session("Nuevo chat")
 		return
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if parsed is Dictionary:
-		sessions = parsed.get("sessions", [])
-		active_session_id = String(parsed.get("active_session_id", ""))
-		for session in sessions:
-			if session is Dictionary:
-				_normalize_session(session)
-	if sessions.is_empty():
-		create_session("Nuevo chat")
-	elif active_session_id.is_empty() or _find_session(active_session_id).is_empty():
-		active_session_id = String(sessions[0].get("id", ""))
-
-func save_history() -> void:
-	_ensure_dir()
-	var file := FileAccess.open(HISTORY_PATH, FileAccess.WRITE)
-	if file == null:
-		push_warning("JO: could not save chat history")
+	if not (parsed is Dictionary):
 		return
-	file.store_string(JSON.stringify({
-		"active_session_id": active_session_id,
-		"sessions": sessions
-	}, "\t"))
-	file.close()
+	var legacy_sessions: Variant = parsed.get("sessions", [])
+	if not (legacy_sessions is Array) or (legacy_sessions as Array).is_empty():
+		return
+	if not DirAccess.dir_exists_absolute(history_dir):
+		DirAccess.make_dir_recursive_absolute(history_dir)
+	var all_written := true
+	for raw in legacy_sessions:
+		if raw is Dictionary:
+			var session := raw as Dictionary
+			_normalize_session(session)
+			if String(session.get("id", "")).is_empty():
+				session["id"] = _make_session_id()
+			if not _write_session_file(session):
+				all_written = false
+	# Only retire the legacy store once every conversation made it to disk.
+	if all_written:
+		DirAccess.remove_absolute(LEGACY_PATH)
+	else:
+		push_warning("JO: history migration incomplete — kept the legacy store")
 
-func create_session(title: String = "Nuevo chat") -> String:
-	var session_id: String = "%d_%d" % [Time.get_unix_time_from_system(), randi()]
+## Read one per-conversation file into a session dict. Tolerates the legacy
+## shapes (top-level "messages", missing title/description/id).
+func _read_session_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if not (parsed is Dictionary):
+		return {}
+	var messages: Array = []
+	var history: Variant = parsed.get("history")
+	if history is Dictionary:
+		var m: Variant = history.get("messages")
+		if m is Array:
+			messages = m
+	elif parsed.get("messages") is Array:
+		messages = parsed.get("messages")
+	var id := String(parsed.get("id", ""))
+	if id.is_empty():
+		# Legacy files without an id: derive a stable one from the filename.
+		id = "migrated_" + path.get_file().get_basename()
+	return {
+		"id": id,
+		"title": String(parsed.get("title", "")),
+		"description": String(parsed.get("description", "")),
+		"messages": messages,
+		"pinned": bool(parsed.get("pinned", false)),
+		"archived": bool(parsed.get("archived", false)),
+		"updated_at": int(parsed.get("updated_at", 0)),
+	}
+
+## Write one session as its own file: {title, description, history:{messages},
+## id, pinned, archived, updated_at}.
+func _write_session_file(session: Dictionary) -> bool:
+	var id := String(session.get("id", ""))
+	if id.is_empty():
+		return false
+	var path := history_dir.path_join(id + ".json")
+	var data := {
+		"id": id,
+		"title": String(session.get("title", "")),
+		"description": String(session.get("description", "")),
+		"history": {"messages": session.get("messages", [])},
+		"pinned": bool(session.get("pinned", false)),
+		"archived": bool(session.get("archived", false)),
+		"updated_at": int(session.get("updated_at", 0)),
+	}
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_warning("JO: could not write history file " + path)
+		return false
+	file.store_string(JSON.stringify(data, "\t"))
+	file.close()
+	return true
+
+func _remove_session_file(session_id: String) -> void:
+	if history_dir.is_empty():
+		return
+	var path := history_dir.path_join(session_id + ".json")
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+func create_session(title: String = "New chat") -> String:
+	var session_id: String = _make_session_id()
 	var session := {
 		"id": session_id,
 		"title": title,
@@ -60,7 +171,7 @@ func create_session(title: String = "Nuevo chat") -> String:
 	save_history()
 	return session_id
 
-func replace_active_session(title: String = "Nuevo chat") -> void:
+func replace_active_session(title: String = "New chat") -> void:
 	var session: Dictionary = _find_session(active_session_id)
 	if session.is_empty():
 		create_session(title)
@@ -116,6 +227,7 @@ func delete_sessions(session_ids: Array) -> int:
 			var session_id: String = String(session.get("id", ""))
 			if id_set.has(session_id):
 				removed += 1
+				_remove_session_file(session_id)
 			else:
 				kept.append(session)
 	if removed == 0:
@@ -123,7 +235,7 @@ func delete_sessions(session_ids: Array) -> int:
 	sessions = kept
 	if id_set.has(active_session_id) or _find_session(active_session_id).is_empty():
 		if sessions.is_empty():
-			create_session("Nuevo chat")
+			create_session("New chat")
 		else:
 			active_session_id = String(sessions[0].get("id", ""))
 	save_history()
@@ -145,6 +257,21 @@ func set_active_session(session_id: String) -> bool:
 	active_session_id = session_id
 	save_history()
 	return true
+
+## Store the LLM-generated title/description for the active conversation so they
+## persist in ITS history file — not just the global context (the old bug: old
+## conversations ended up without a title/description because these only ever
+## landed in jo.json).
+func set_active_session_meta(new_title: String, new_description: String) -> void:
+	var session: Dictionary = _find_session(active_session_id)
+	if session.is_empty():
+		return
+	if not new_title.is_empty():
+		session["title"] = new_title
+	if not new_description.is_empty():
+		session["description"] = new_description
+	session["updated_at"] = Time.get_unix_time_from_system()
+	save_history()
 
 func get_active_messages() -> Array:
 	var session: Dictionary = _find_session(active_session_id)
@@ -181,7 +308,7 @@ func add_message(role: String, content: String, is_error: bool = false, attachme
 	session["updated_at"] = Time.get_unix_time_from_system()
 	if role == "user" and _count_user_messages(messages) <= 1:
 		var current_title: String = String(session.get("title", ""))
-		if current_title in ["Nuevo chat", "New chat", ""]:
+		if current_title in ["New chat", "New chat", ""]:
 			session["title"] = _title_from_message(content)
 	save_history()
 
@@ -299,22 +426,25 @@ func _find_session(session_id: String) -> Dictionary:
 			return session
 	return {}
 
+func _make_session_id() -> String:
+	return "%d_%d" % [Time.get_unix_time_from_system(), randi()]
+
 func _title_from_message(text: String) -> String:
 	var clean: String = text.strip_edges().replace("\n", " ")
 	if clean.begins_with("/"):
 		return clean.substr(0, mini(32, clean.length()))
 	if clean.length() > 42:
 		return clean.substr(0, 39) + "..."
-	return clean if not clean.is_empty() else "Nuevo chat"
+	return clean if not clean.is_empty() else "New chat"
 
 func _trim_sessions() -> void:
 	if sessions.size() <= MAX_SESSIONS:
 		return
+	# Drop the oldest overflow sessions and their files.
+	var overflow := sessions.slice(MAX_SESSIONS)
+	for s in overflow:
+		if s is Dictionary:
+			_remove_session_file(String(s.get("id", "")))
 	sessions = sessions.slice(0, MAX_SESSIONS)
 	if _find_session(active_session_id).is_empty() and not sessions.is_empty():
 		active_session_id = String(sessions[0].get("id", ""))
-
-func _ensure_dir() -> void:
-	var dir_path: String = HISTORY_PATH.get_base_dir()
-	if not DirAccess.dir_exists_absolute(dir_path):
-		DirAccess.make_dir_recursive_absolute(dir_path)

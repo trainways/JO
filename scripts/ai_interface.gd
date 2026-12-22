@@ -213,6 +213,7 @@ func _ready() -> void:
 	# so it never paints as a grey embedded/extra window at startup.
 	
 	chat_history = preload("res://scripts/chat_history.gd").new()
+	chat_history.set_history_dir(_history_store_dir())
 	chat_history.load_history()
 	mention_resolver = preload("res://scripts/mention_resolver.gd").new()
 	mention_resolver.setup(project_context, skills_manager, project_index)
@@ -2348,6 +2349,14 @@ func _on_attach_image_selected(path: String) -> void:
 	_add_attachment_from_path(path, true)
 
 # --- history / sessions ------------------------------------------------------
+
+func _history_store_dir() -> String:
+	# Canonical conversation store: <home>/history/<home-name>/ (e.g. .jo/history/jo).
+	# The namespace follows the .jo folder's name so it tracks --home/--name.
+	var home_name := AppPaths.data_root().get_file().trim_prefix(".")
+	if home_name.is_empty():
+		home_name = "jo"
+	return AppPaths.history_dir().path_join(home_name)
 
 func _history_dir() -> String:
 	if config_manager != null:
@@ -5056,6 +5065,10 @@ func _persist_context_summary(title: String, description: String, about: String 
 		if out != null:
 			out.store_string(JSON.stringify(_context_doc, "\t"))
 			out.close()
+	# Preserve title/description on the conversation itself, not just the global
+	# context — so each history file carries them.
+	if chat_history != null:
+		chat_history.set_active_session_meta(title, description)
 
 func _bootstrap_skill_change() -> void:
 	_drop_skill_media()

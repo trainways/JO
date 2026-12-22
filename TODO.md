@@ -21,6 +21,15 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
       only when the conversation is scrolled up. Not part of the layout.
 
 ## Features
+- [x] **History consolidation**: `.jo/history/jo/` is now the single canonical
+      store — one file per conversation `{title, description, history:{messages},
+      id, pinned, archived, updated_at}`. `chat_history.gd` persists/loads there;
+      the LLM summary writes title/description onto each conversation; the 17
+      legacy `user://` sessions were migrated (verified, then source removed).
+      - [ ] follow-up: retire the now-dead legacy helpers (`_load_history_file`,
+        `_latest_history_file`, `_messages_from_history_file`) and reconsider
+        `_persist_working_agent_history` (still writes a history copy into
+        `jo.json`, which should stay context-only).
 - [ ] '@' mentions: artifacts only for now — anything that is an image, audio
       file, model, or bookmark. Strip the other mention types they used to
       support; those features get rebuilt from ground up later.

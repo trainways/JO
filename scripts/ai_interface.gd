@@ -3567,28 +3567,15 @@ func _reveal_ui() -> void:
 	var tw := root.create_tween()
 	tw.tween_property(root, "modulate:a", 1.0, 0.8)
 
-# Launch: start small/centred, grow to full screen once settled. Godot can't
-# tween window size, so the UI scales via content_scale_factor, then maximises.
-var _fullscreen_tween: Tween = null
+# Launch goes full screen immediately: _apply_launch_window requests maximised
+# mode + full content scale on the first frame; _animate_to_fullscreen
+# re-asserts it as a window-manager backstop.
 var _fullscreen_done := false
 
-const LAUNCH_SCALE_FACTOR := 1.0
 const FULL_SCALE_FACTOR := 2.5
-const GROW_S := 0.7
-# Compact launch size (px); the window grows to full screen once loaded.
-const LAUNCH_SIZE := Vector2i(480, 360)
 
-func _launch_size() -> Vector2i:
-	# Optional config override: settings.launch_size = [w, h].
-	if config_manager != null:
-		var spec: Variant = config_manager.get_setting("launch_size", [])
-		if spec is Array and spec.size() == 2:
-			return Vector2i(int(spec[0]), int(spec[1]))
-	return LAUNCH_SIZE
-
-# Apply the compact launch window before the first frame: title, size, scale
-# factor and centring. The UI animates to full screen once loaded
-# (_animate_to_fullscreen). Window ownership lives here, not in main_script.
+# Apply the launch window before the first frame: title, full-screen mode and
+# full content scale, centring. Window ownership lives here, not in main_script.
 # The title starts as the project name (project.godot config/name) and is
 # updated to the agent's context.name once the working agent loads
 # (_prime_agent_identity) — never a hardcoded display string.
@@ -3597,9 +3584,11 @@ func _apply_launch_window() -> void:
 	if win == null:
 		return
 	win.title = String(ProjectSettings.get_setting("application/config/name", ""))
-	win.size = _launch_size()
-	win.content_scale_factor = LAUNCH_SCALE_FACTOR
-	# move_to_center is WM-safe (an early position set can be ignored).
+	# Full screen from the first frame — no compact start, no grow animation.
+	# A very early mode set can be ignored by the window manager, so
+	# _animate_to_fullscreen re-asserts it as a backstop once settled.
+	win.mode = Window.MODE_MAXIMIZED
+	win.content_scale_factor = FULL_SCALE_FACTOR
 	win.move_to_center()
 
 func _animate_to_fullscreen() -> void:
@@ -3609,24 +3598,10 @@ func _animate_to_fullscreen() -> void:
 	var win := get_window()
 	if win == null:
 		return
-	# Already full screen (e.g. restored maximised state): just settle scaling.
-	if win.mode == Window.MODE_MAXIMIZED or win.mode == Window.MODE_FULLSCREEN:
-		win.content_scale_factor = FULL_SCALE_FACTOR
-		return
-	if _fullscreen_tween != null:
-		_fullscreen_tween.kill()
-	_fullscreen_tween = create_tween()
-	_fullscreen_tween.tween_method(
-		func(factor: float) -> void:
-			if is_instance_valid(win):
-				win.content_scale_factor = factor,
-		LAUNCH_SCALE_FACTOR, FULL_SCALE_FACTOR, GROW_S
-	).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	_fullscreen_tween.tween_callback(func() -> void:
-		if is_instance_valid(win):
-			win.mode = Window.MODE_MAXIMIZED
-			win.content_scale_factor = FULL_SCALE_FACTOR
-	)
+	# Backstop: re-assert full screen + full scale (the launch window already
+	# requests it; this catches a window manager that ignored the early set).
+	win.mode = Window.MODE_MAXIMIZED
+	win.content_scale_factor = FULL_SCALE_FACTOR
 
 # Self-update from GitHub Releases (exported builds only — see
 # scripts/auto_updater.gd). start() is a no-op in the editor. The guided

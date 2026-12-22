@@ -42,6 +42,9 @@ const ASSET_BY_OS := {
 	"macOS": "jo-macos.zip",
 }
 const DOWNLOAD_TIMEOUT_SEC := 600.0
+# Metadata requests (release check + Atom fallback) are tiny — fail fast rather
+# than hanging on the download timeout if the host is unreachable.
+const CHECK_TIMEOUT_SEC := 30.0
 
 var _owner: Node = null
 var _config: RefCounted = null
@@ -87,6 +90,7 @@ func start() -> void:
 	# shared HTTPRequest in file-download mode.
 	_http.set_download_file("")
 	_http.set_keep_partial_download(false)
+	_http.timeout = CHECK_TIMEOUT_SEC
 	_stage = "check"
 	_request("https://api.github.com/repos/%s/releases/latest" % repo, API_HEADERS)
 
@@ -221,6 +225,7 @@ static func _latest_tag_from_feed(feed: String) -> String:
 ## emits update_progress (percent + rolling ETA) while it runs.
 func _begin_download() -> void:
 	DirAccess.make_dir_recursive_absolute("user://updates")
+	_http.timeout = DOWNLOAD_TIMEOUT_SEC  # the zip can be large; the metadata timeout doesn't apply
 	_http.set_download_file(ProjectSettings.globalize_path(_zip_path))
 	_http.set_download_chunk_size(65536)
 	_http.set_keep_partial_download(true)

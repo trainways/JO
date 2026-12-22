@@ -3737,6 +3737,8 @@ func _on_update_retry() -> void:
 # --- gallery masonry ---------------------------------------------------------
 
 const GALLERY_COL_GAP := 6.0
+const GALLERY_MIN_COL_W := 120.0
+const GALLERY_MAX_COLS := 4
 var _gallery_resize_timer: Timer = null
 var _gallery_last_w := -1.0
 var _gallery_mode_dropdown: OptionButton = null
@@ -3865,11 +3867,10 @@ func _refresh_gallery() -> void:
 		avail_w = gallery_list.get_parent().size.x
 	if avail_w < 80.0:
 		avail_w = 320.0
-	var cols := 3
-	if avail_w >= 640.0:
-		cols = 4
-	elif avail_w < 260.0:
-		cols = 2
+	# Columns are sized to FIT the pane's current width — never more columns
+	# than fit at the column minimum — so the gallery adapts to the viewer pane
+	# instead of forcing it wider than the split gave it (which squeezed chat).
+	var cols := clampi(int((avail_w + GALLERY_COL_GAP) / (GALLERY_MIN_COL_W + GALLERY_COL_GAP)), 1, GALLERY_MAX_COLS)
 	var col_w := (avail_w - GALLERY_COL_GAP * float(cols - 1)) / float(cols)
 	# Masonry: variable-height tiles packed into the shortest column so the
 	# gallery stays interesting and fills the width; scrolls when tall.
@@ -3881,7 +3882,7 @@ func _refresh_gallery() -> void:
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# A modest minimum keeps the masonry readable while the pane is still
 		# laying out (a 0-width column would show nothing until a resize fires).
-		column.custom_minimum_size = Vector2(120, 0)
+		column.custom_minimum_size = Vector2(GALLERY_MIN_COL_W, 0)
 		gallery_list.add_child(column)
 		columns.append(column)
 		col_heights.append(0.0)

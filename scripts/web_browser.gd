@@ -1,19 +1,15 @@
 extends Node
-## The web lightbox — a whitelist-only in-app browser, styled like the image
-## and model lightboxes.
+## The web lightbox — an in-app browser styled like the image and model
+## lightboxes.
 ##
 ## Opens by fading in a centred card: a slim nav row (back / forward / reload)
 ## above the native WebView (godot_wry / WebKitGTK). There is no address bar —
-## only links the app itself provides are viewable. Every URL opened through
-## open() (bookmarks, chat links, markdown links) whitelists its domain for
-## the session; navigation to any other domain is bounced back to the last
-## allowed page with a gentle notice. ✕ or ESC closes.
+## the only destinations are the links the app itself provides (bookmarks, chat
+## links, markdown links), so there is no domain allow/block list: with no way
+## to type a URL, a whitelist would add friction without adding safety.
 ##
-## Config domain lists remain as an outer filter over the session whitelist:
-##
+## Config:
 ##   web_in_app  — bool, open links in this view instead of the OS browser
-##   web_allow   — array of domain substrings; when non-empty, ONLY these open
-##   web_block   — array of domain substrings; these never open in-app
 ##
 ## Dependency-injected like the other lightboxes: the host supplies the tree
 ## (overlay parent) and an optional `on_closed` callback.
@@ -28,19 +24,10 @@ var _close_btn: Button = null
 var _back_btn: Button = null
 var _fwd_btn: Button = null
 var _webview: Node = null
-var _notice: Label = null
-
-# Session whitelist: domains the app itself opened (open() adds them). Only
-# these are viewable; in-page navigation elsewhere bounces back.
-var _whitelist_hosts := {}
 
 var _history: Array = []
 var _hist_idx := -1
-var _current_url := ""  # last allowed page — the bounce-back / reload target
-# True once we've bounced back to _current_url after a blocked navigation.
-# If _current_url itself keeps redirecting onward to the blocked host, this
-# stops the bounce → redirect → bounce loop instead of reloading forever.
-var _bounce_pending := false
+var _current_url := ""  # last loaded page — the reload target (redirects included)
 var _closing := false
 var _on_closed: Callable = Callable()
 
@@ -53,17 +40,15 @@ func is_open() -> bool:
 	return _overlay != null and is_instance_valid(_overlay)
 
 ## Open `url` (an app-provided link) in the lightbox. Returns false when it
-## can't open in-app (WebView unavailable, config-blocked) so the caller can
-## fall back to the system browser. When the lightbox is already open, the new
-## URL navigates in place instead.
+## can't open in-app (WebView unavailable, or web_in_app is off) so the caller
+## can fall back to the system browser. When the lightbox is already open, the
+## new URL navigates in place instead.
 func open(url: String, on_closed: Callable = Callable()) -> bool:
 	if url.is_empty():
 		return false
 	url = _normalize_url(url)
 	if url.is_empty():
 		return false
-	# App-provided link: its domain joins the session whitelist.
-	_whitelist_hosts[_url_host(url)] = true
 	if not _allowed(url):
 		return false
 	if not ClassDB.class_exists("WebView"):
@@ -74,7 +59,6 @@ func open(url: String, on_closed: Callable = Callable()) -> bool:
 	_on_closed = on_closed
 	_closing = false
 	_current_url = ""
-	_bounce_pending = false
 	_build_lightbox()
 	_load(url, true)
 	return true
@@ -134,8 +118,8 @@ func _build_lightbox() -> void:
 	vbox.add_theme_constant_override("separation", 6)
 	panel.add_child(vbox)
 
-	# Nav row: back / forward / reload / (blocked notice). No address bar —
-	# navigation happens only through app-provided links and these buttons.
+	# Nav row: back / forward / reload. No address bar — navigation happens only
+	# through app-provided links and these buttons.
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 4)
 	vbox.add_child(nav)
@@ -148,14 +132,6 @@ func _build_lightbox() -> void:
 	var reload := _nav_button("↻", _tr("web.reload"))
 	reload.pressed.connect(func() -> void: _load(_current_url, false))
 	nav.add_child(reload)
-	_notice = Label.new()
-	_notice.text = _tr("web.blocked")
-	_notice.visible = false
-	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.add_theme_font_size_override("font_size", 12)
-	_notice.add_theme_color_override("font_color", Color(0.95, 0.75, 0.45))
-	nav.add_child(_notice)
 
 	# The native WebView (created once per lightbox session; it goes away with
 	# the card on close, so a fresh one is built per open).
@@ -195,9 +171,8 @@ func _ensure_webview() -> bool:
 	_webview.background_color = Color(1.0, 1.0, 1.0)
 	_webview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_webview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Reactive whitelist: any navigation (including in-page link clicks) to a
-	# non-whitelisted domain is bounced back to the last allowed page.
-	_webview.page_load_started.connect(_on_page_started)
+	# Track the final URL (redirects included) so reload returns to where the
+	# user actually landed.
 	_webview.page_load_finished.connect(_on_page_finished)
 	_webview.visible = false
 	return true
@@ -230,15 +205,11 @@ func _nav_button(text: String, tip: String) -> Button:
 	b.custom_minimum_size = Vector2(34, 30)
 	return b
 
-# --- navigation + whitelist ----------------------------------------------------
+# --- navigation ----------------------------------------------------------------
 
 func _load(url: String, push_history: bool) -> void:
 	url = _normalize_url(url)
 	if url.is_empty():
-		return
-	if not _allowed(url):
-		# Not viewable: stay on (or return to) the last allowed page.
-		_bounce_to_last_allowed()
 		return
 	if push_history:
 		if _hist_idx < _history.size() - 1:
@@ -266,40 +237,10 @@ func _update_nav_buttons() -> void:
 	if _fwd_btn != null:
 		_fwd_btn.disabled = _hist_idx >= _history.size() - 1
 
-func _on_page_started(url) -> void:
-	if url is String and not String(url).is_empty() and not _allowed(String(url)):
-		_bounce_to_last_allowed()
-
 func _on_page_finished(url) -> void:
-	if not (url is String) or String(url).is_empty():
-		return
-	if _allowed(String(url)):
-		# Track the final URL (redirects included) as the bounce-back target.
+	if url is String and not String(url).is_empty():
+		# Track the final URL (redirects included) as the reload target.
 		_current_url = String(url)
-		_bounce_pending = false
-	else:
-		_bounce_to_last_allowed()
-
-## A navigation left the whitelist: gentle notice + bounce back to the last
-## allowed page. _bounce_pending breaks the loop where that page itself keeps
-## redirecting onward to the blocked host.
-func _bounce_to_last_allowed() -> void:
-	_show_notice()
-	if _current_url.is_empty() or _webview == null:
-		return
-	if _bounce_pending:
-		return
-	_bounce_pending = true
-	_webview.load_url(_current_url)
-
-func _show_notice() -> void:
-	if _notice == null or not is_instance_valid(_notice):
-		return
-	_notice.visible = true
-	var t := _host.get_tree().create_timer(2.5)
-	t.timeout.connect(func() -> void:
-		if _notice != null and is_instance_valid(_notice):
-			_notice.visible = false)
 
 ## Accept bare hosts ("example.com") as well as full URLs.
 func _normalize_url(url: String) -> String:
@@ -310,29 +251,18 @@ func _normalize_url(url: String) -> String:
 		return url
 	return "https://" + url
 
-# --- allow / block lists --------------------------------------------------------
+# --- settings ------------------------------------------------------------------
 
 func _setting(key: String, default: Variant) -> Variant:
 	if _config != null:
 		return _config.get_setting(key, default)
 	return default
 
-func _allowed(url: String) -> bool:
-	if not bool(_setting("web_in_app", true)):
-		return false
-	var host := _url_host(url)
-	var block: Array = _setting("web_block", [])
-	for b in block:
-		if host.contains(String(b).to_lower()):
-			return false
-	var allow: Array = _setting("web_allow", [])
-	if not allow.is_empty():
-		for a in allow:
-			if host.contains(String(a).to_lower()):
-				return true
-		return false
-	# Session whitelist: only domains the app itself opened are viewable.
-	return _whitelist_hosts.has(host)
+## The only gate is web_in_app (in-app view vs the OS browser). There is no
+## domain filtering: with no address bar the only reachable destinations are
+## the links the app itself provides, so a whitelist adds friction, not safety.
+func _allowed(_url: String) -> bool:
+	return bool(_setting("web_in_app", true))
 
 func _url_host(url: String) -> String:
 	var rest := url
@@ -350,15 +280,13 @@ func _url_host(url: String) -> String:
 	if colon >= 0:
 		rest = rest.substr(0, colon)
 	var host := rest.to_lower()
-	# www. and the bare host are the same site — a redirect between them (very
-	# common) must not read as a departure from the whitelist.
+	# www. and the bare host are the same site.
 	if host.begins_with("www."):
 		host = host.substr(4)
 	return host
 
 func _tr(key: String) -> String:
 	# JO's TranslationServer holds no translations — locale_manager owns en.json.
-	# TranslationServer.translate would render the raw key (e.g. "web.blocked").
 	if _locale != null:
 		return _locale.get_text(key)
 	return key

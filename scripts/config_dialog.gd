@@ -18,6 +18,9 @@ const COLOR_BUTTON := Color(0.12, 0.12, 0.14, 1.0)
 const COLOR_BUTTON_HOVER := Color(0.16, 0.16, 0.19, 1.0)
 const COLOR_INPUT := Color(0.06, 0.06, 0.07, 1.0)
 
+# Organism-level widget factories (shared form-row layout + field labels).
+const Organisms := preload("res://scripts/ui_organisms.gd")
+
 var config_manager: RefCounted = null
 var model_catalog: RefCounted = null
 var locale_manager: RefCounted = null
@@ -1114,11 +1117,9 @@ func _make_indexing_tab() -> Control:
 	return tab_root
 
 func _make_index_field_label(text: String) -> Label:
-	var label := _make_field_label(text)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return label
+	return Organisms.field_label(text, {
+		"color": COLOR_MUTED, "align_right": true, "autowrap": true,
+	})
 
 func _add_index_checkbox_row(
 	grid: GridContainer,
@@ -1127,15 +1128,13 @@ func _add_index_checkbox_row(
 	hint: String,
 	pressed: bool
 ) -> void:
-	grid.add_child(_make_index_field_label(field_label))
 	var checkbox := CheckBox.new()
 	checkbox.name = node_name
 	checkbox.button_pressed = pressed
 	checkbox.text = hint
 	checkbox.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	checkbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_checkbox(checkbox)
-	grid.add_child(checkbox)
+	Organisms.form_row(grid, _make_index_field_label(field_label), checkbox)
 
 func _add_index_spin_row(
 	grid: GridContainer,
@@ -1146,17 +1145,14 @@ func _add_index_spin_row(
 	step: float,
 	value: float
 ) -> void:
-	grid.add_child(_make_index_field_label(field_label))
 	var spin := SpinBox.new()
 	spin.name = node_name
 	spin.min_value = min_value
 	spin.max_value = max_value
 	spin.step = step
 	spin.value = value
-	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spin.custom_minimum_size = Vector2(0, 28)
 	_style_spin_box(spin)
-	grid.add_child(spin)
+	Organisms.form_row(grid, _make_index_field_label(field_label), spin, {"min_height": 28.0})
 
 func _add_index_line_row(
 	grid: GridContainer,
@@ -1165,18 +1161,14 @@ func _add_index_line_row(
 	text: String,
 	placeholder: String
 ) -> void:
-	grid.add_child(_make_index_field_label(field_label))
 	var line := LineEdit.new()
 	line.name = node_name
 	line.text = text
 	line.placeholder_text = placeholder
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.custom_minimum_size = Vector2(0, 28)
 	_style_line_edit(line)
-	grid.add_child(line)
+	Organisms.form_row(grid, _make_index_field_label(field_label), line, {"min_height": 28.0})
 
 func _add_index_option_row(grid: GridContainer, field_label: String, node_name: String) -> void:
-	grid.add_child(_make_index_field_label(field_label))
 	var option := OptionButton.new()
 	option.name = node_name
 	for provider_option in [["ollama", "Ollama"], ["lmstudio", "LM Studio"]]:
@@ -1184,10 +1176,8 @@ func _add_index_option_row(grid: GridContainer, field_label: String, node_name: 
 		option.set_item_metadata(option.item_count - 1, String(provider_option[0]))
 		if String(provider_option[0]) == String(config_manager.get_setting("embedding_provider", "ollama")):
 			option.select(option.item_count - 1)
-	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	option.custom_minimum_size = Vector2(0, 28)
 	_style_option_button(option)
-	grid.add_child(option)
+	Organisms.form_row(grid, _make_index_field_label(field_label), option, {"min_height": 28.0})
 
 func _refresh_index_status_label() -> void:
 	if _index_status_label == null:
@@ -1542,13 +1532,7 @@ func _make_checkbox_cell(node_name: String, pressed: bool, hint_text: String) ->
 	return box
 
 func _make_field_label(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.custom_minimum_size.x = 168
-	label.add_theme_font_size_override("font_size", 12)
-	label.add_theme_color_override("font_color", COLOR_MUTED)
-	return label
+	return Organisms.field_label(text, {"color": COLOR_MUTED})
 
 # OptionButton over a fixed list of preset keys; the current value is selected
 # (falls back to the first preset if unknown).

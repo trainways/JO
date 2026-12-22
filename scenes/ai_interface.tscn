@@ -464,7 +464,6 @@ size_flags_horizontal = 3
 color = Color(1, 1, 1, 0.08)
 
 [node name="StatusBar" type="PanelContainer" parent="RootVBox"]
-visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 8

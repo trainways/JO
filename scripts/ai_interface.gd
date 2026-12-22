@@ -295,6 +295,15 @@ func _apply_composer_styles() -> void:
 	status_label.add_theme_font_size_override("font_size", 12)
 	status_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
 	
+	# Build version in the footer's right corner: which build is running should
+	# never be a guess (it matters when testing releases against each other).
+	var version_label := Label.new()
+	version_label.name = "VersionLabel"
+	version_label.text = "v" + String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+	version_label.add_theme_font_size_override("font_size", 12)
+	version_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
+	(status_bar.get_node("StatusHBox") as HBoxContainer).add_child(version_label)
+	
 	prompt_text_edit.add_theme_constant_override("line_spacing", 4)
 	messages_container.add_theme_constant_override("separation", 10)
 	
@@ -3148,7 +3157,12 @@ func _on_model_refresh_started() -> void:
 	status_label.text = _tr("ui.status_loading_models")
 
 func _on_model_refresh_finished() -> void:
-	if status_label.text == _tr("ui.status_loading_models"):
+	var reachable_now: bool = model_catalog != null and model_catalog.any_provider_reachable()
+	if not reachable_now:
+		# Honest footer while the server is away: chat is paused, but the
+		# artefacts, history and skills all keep working.
+		status_label.text = _tr("ui.status_server_offline")
+	elif status_label.text == _tr("ui.status_loading_models"):
 		status_label.text = _tr("ui.ready")
 	_update_composer_availability()
 

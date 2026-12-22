@@ -97,6 +97,7 @@
  "ui.retry_reason_invalid_json": "invalid JSON",
  "ui.step_of": "Step %d of %d",
  "ui.status_loading_models": "Loading models…",
+ "ui.status_server_offline": "Server offline — chat paused, everything else works",
  "ui.status_write_prompt": "Write a prompt first",
  "ui.status_enable_provider": "Enable a provider and refresh models",
  "ui.status_new_chat": "New chat",

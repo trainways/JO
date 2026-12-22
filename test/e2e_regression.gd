@@ -39,7 +39,7 @@ func _ready() -> void:
 	await _test_skill_change_refreshes_artifacts()
 	await _test_message_bubble_fades_in()
 	_test_error_strip_dismiss()
-	_test_thinking_indicator_shows_and_hides()
+	await _test_busy_pole_shows_and_hides()
 	await _test_autocomplete_floats()
 	print("== JO e2e regression suite: %d checks, %d failures ==" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
@@ -187,16 +187,33 @@ func _test_error_strip_dismiss() -> void:
 	_ui.call("_hide_composer_error")
 	_check(es != null and not bool(es.visible), "error strip hides on dismiss")
 
-## The busy/thinking strip must appear while a reply is in flight and clear after.
-func _test_thinking_indicator_shows_and_hides() -> void:
-	_ui.call("_begin_assistant_message")
-	_ui.call("_show_assistant_status", "Thinking", "working…")
-	var sp = _ui.get("_active_status_panel")
-	_check(sp != null and bool(sp.visible), "thinking indicator shows during a reply")
-	_ui.call("_stop_status_animation")
-	if sp != null:
-		sp.visible = false
-	_check(true, "thinking indicator can be cleared")
+## The busy pole (a thin bar inside the prompt field) is now the ONLY busy cue —
+## the old Thinking strip is gone. It must live inside the text area, show while
+## a reply is in flight, and clear once the reply finishes.
+func _test_busy_pole_shows_and_hides() -> void:
+	var pole = _ui.get("busy_pole")
+	var prompt = _ui.get("prompt_text_edit")
+	if pole == null or prompt == null:
+		_check(false, "busy_pole / prompt_text_edit resolved")
+		return
+	_check(pole.get_parent() == prompt, "busy pole lives inside the prompt field")
+	_ui.call("_set_request_busy", true)
+	await _advance(3)
+	_check(bool(pole.visible), "busy pole shows while a reply is in flight")
+	_ui.call("_set_request_busy", false)
+	await _advance(3)
+	_check(not bool(pole.visible), "busy pole clears when the reply finishes")
+	# Positioning sanity: the pole and the (now idle/empty → visible) attach
+	# icons must sit inside the prompt field's bounds, not adrift.
+	var prompt_rect: Rect2 = prompt.get_global_rect()
+	var pole_rect: Rect2 = pole.get_global_rect()
+	_check(prompt_rect.has_point(pole_rect.position + pole_rect.size / 2.0),
+		"busy pole sits inside the prompt field")
+	var img_btn = _ui.get("attach_image_button")
+	if img_btn != null:
+		var img_rect: Rect2 = img_btn.get_global_rect()
+		_check(prompt_rect.has_point(img_rect.position + img_rect.size / 2.0),
+			"attach icons sit inside the prompt field")
 
 ## The @ / autocomplete popup must float above the composer (reparented to the
 ## scene root) so showing it never reflows the composer or the message list.

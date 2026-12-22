@@ -382,6 +382,7 @@ func _apply_composer_styles() -> void:
 	prompt_text_edit.add_theme_stylebox_override("focus", prompt_focus)
 	autocomplete_panel.visible = false
 	_make_autocomplete_floating()
+	_make_composer_action_bar_floating()
 	_update_history_popup_styles()
 
 # Errors live in the composer strip (replacing the action icons / pole),
@@ -394,21 +395,13 @@ func _show_composer_error(code: String) -> void:
 		text = _tr("oops.error")
 	if error_label != null:
 		error_label.text = text
-	if composer_icons != null:
-		composer_icons.visible = false
-	if busy_pole != null:
-		busy_pole.visible = false
-	if _active_status_panel != null:
-		_active_status_panel.visible = false
-	_stop_status_animation()
 	if error_strip != null:
 		error_strip.visible = true
+	_update_action_bar_state()
 
 func _hide_composer_error() -> void:
 	if error_strip != null:
 		error_strip.visible = false
-	if composer_icons != null:
-		composer_icons.visible = not _request_busy
 	_update_action_bar_state()
 
 func _focus_composer() -> void:
@@ -545,6 +538,43 @@ func _position_autocomplete() -> void:
 		composer_rect.position.x,
 		composer_rect.position.y - panel_h - 6.0
 	)
+
+## The attach icons + busy pole live INSIDE the prompt field — the icons docked
+## to its right edge, the pole a thin bar along its bottom — so the textarea
+## doubles as the action bar. The old ComposerIcons row is retired.
+func _make_composer_action_bar_floating() -> void:
+	if prompt_text_edit == null:
+		return
+	_dock_button_into_textarea(attach_file_button, -100.0, -56.0)
+	_dock_button_into_textarea(attach_image_button, -52.0, -8.0)
+	if busy_pole != null:
+		busy_pole.reparent(prompt_text_edit)
+		busy_pole.anchor_left = 0.0
+		busy_pole.anchor_right = 1.0
+		busy_pole.anchor_top = 1.0
+		busy_pole.anchor_bottom = 1.0
+		busy_pole.offset_left = 10.0
+		busy_pole.offset_right = -10.0
+		busy_pole.offset_top = -10.0
+		busy_pole.offset_bottom = -2.0
+		busy_pole.visible = false
+	_update_action_bar_state()
+
+## Reparent an attach button into the prompt field, pinned to its right edge and
+## vertically centered. off_left/off_right are offsets from that right edge.
+func _dock_button_into_textarea(button: Button, off_left: float, off_right: float) -> void:
+	if button == null or prompt_text_edit == null:
+		return
+	button.reparent(prompt_text_edit)
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.anchor_top = 0.5
+	button.anchor_bottom = 0.5
+	button.offset_left = off_left
+	button.offset_right = off_right
+	button.offset_top = -22.0
+	button.offset_bottom = 22.0
+	button.visible = false
 
 func _tr(key: String, args: Array = []) -> String:
 	if locale_manager:
@@ -1162,7 +1192,6 @@ func _begin_assistant_message() -> void:
 	# quiet at 50% opacity until hovered.
 	var info_btn := _make_info_button(func() -> Dictionary: return _last_query_meta)
 	head_row.add_child(info_btn)
-	_ensure_status_strip()
 	_add_message_bubble(_active_assistant_panel, false, true)
 
 ## The busy strip is built once and reused for every message (singleton) —
@@ -1467,14 +1496,21 @@ func _update_voice_avatar_mood() -> void:
 		_voice_avatar.set_mood("busy" if _request_busy and _voice_mode_active else "idle")
 
 func _update_action_bar_state() -> void:
-	# One slot above the composer: attach icons (idle), the stripped status
-	# strip (busy), or the error strip (failure). They never stack.
+	# The Thinking strip is retired — the busy pole (a thin bar inside the prompt
+	# field) is the only busy cue. The attach icons show only when idle, the
+	# field is empty and no error is up; they hide once typing starts.
 	var error_visible := error_strip != null and error_strip.visible
-	if _active_status_panel != null:
-		_active_status_panel.visible = _request_busy and not error_visible
+	var prompt_empty := prompt_text_edit == null or prompt_text_edit.text.strip_edges().is_empty()
+	var icons_on := (not _request_busy) and prompt_empty and not error_visible
+	if attach_file_button != null:
+		attach_file_button.visible = icons_on
+	if attach_image_button != null:
+		attach_image_button.visible = icons_on
+	if busy_pole != null:
+		busy_pole.visible = _request_busy and not error_visible
 	if composer_icons != null:
-		# Voice mode keeps the action bar (spectrum + talk toggle) visible even
-		# while a response is in flight — barge-in needs it on screen.
+		# The action row above the field carries the voice controls (spectrum +
+		# talk toggle); voice mode keeps them on screen even while busy.
 		composer_icons.visible = (not _request_busy) or _voice_mode_active
 
 func _update_queue_status() -> void:
@@ -2075,6 +2111,7 @@ func _on_prompt_gui_input(event: InputEvent) -> void:
 
 func _on_prompt_text_changed() -> void:
 	_update_autocomplete()
+	_update_action_bar_state()
 
 func _update_autocomplete() -> void:
 	if composer_autocomplete == null:

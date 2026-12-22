@@ -34,9 +34,11 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
         `_latest_history_file`, `_messages_from_history_file`) and reconsider
         `_persist_working_agent_history` (still writes a history copy into
         `jo.json`, which should stay context-only).
-- [ ] '@' mentions: artifacts only for now — anything that is an image, audio
-      file, model, or bookmark. Strip the other mention types they used to
-      support; those features get rebuilt from ground up later.
+- [ ] '@' mentions: artifacts only (images, audio, models, bookmarks), attached
+      by IRI reference + carried to the model as an MCP resource. Strips
+      scene/selection/skill/file/folder (rebuilt from ground up later). Scoped in
+      **MCP.md** — phase 1 is the artefacts-only picker + `.jo/mcp` manifest + IRI
+      reference blocks; the MCP server + MCP-aware send path follow.
 - [x] Skills interpolation: audited every skill path. Active-skill content, the
       catalog, about/greetings and the summary context all interpolate; the one
       gap was the @skill mention (raw body → attached_context → system prompt).

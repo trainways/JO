@@ -3,9 +3,9 @@
 _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
 
 ## Chrome & composer
-- [ ] Remove the footer status bar entirely. The version keeps floating in the
+- [x] Remove the footer status bar entirely. The version keeps floating in the
       corner — transparent background, no layout impact.
-- [ ] Route every status / hint / error message into the composer's placeholder
+- [x] Route every status / hint / error message into the composer's placeholder
       text (the bottom-left messages die; the placeholder is the message area).
 - [ ] Move the composer action icons inside the text area, right-hand side.
       They disappear once typing starts — compact, and the textarea is reused
@@ -26,7 +26,7 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
       id, pinned, archived, updated_at}`. `chat_history.gd` persists/loads there;
       the LLM summary writes title/description onto each conversation; the 17
       legacy `user://` sessions were migrated (verified, then source removed).
-      - [ ] follow-up: retire the now-dead legacy helpers (`_load_history_file`,
+      - [x] follow-up: retire the now-dead legacy helpers (`_load_history_file`,
         `_latest_history_file`, `_messages_from_history_file`) and reconsider
         `_persist_working_agent_history` (still writes a history copy into
         `jo.json`, which should stay context-only).

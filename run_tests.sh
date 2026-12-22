@@ -80,6 +80,8 @@ run_gate "update modal" \
 	"$GODOT" --headless --path . res://test/update_modal_probe.tscn
 run_gate "summary parse" \
 	"$GODOT" --headless --path . --script res://test/summary_parse_probe.gd
+run_gate "feed parse" \
+	"$GODOT" --headless --path . --script res://test/feed_parse_probe.gd
 
 # --- Node-scene gates (run via .tscn; they get_tree().quit(<code>)) ----------
 run_gate "e2e regression (UI)" \

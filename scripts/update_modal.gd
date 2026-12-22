@@ -34,6 +34,10 @@ var _current_stage := ""
 var _percent := 0.0
 var _eta_s := -1
 var _has_progress := false
+# Bytes-arrived readout for the Atom-feed fallback (no byte total to compute a
+# percent against).
+var _bytes := 0
+var _has_bytes := false
 
 func setup(host: Control, locale_mgr: RefCounted) -> void:
 	_host = host
@@ -62,6 +66,8 @@ func show_update(version: String) -> void:
 	_percent = 0.0
 	_eta_s = -1
 	_has_progress = false
+	_bytes = 0
+	_has_bytes = false
 	_set_stage("checking")
 	_start_timer()
 
@@ -69,6 +75,8 @@ func _reset_to_progress_view() -> void:
 	_has_progress = false
 	_percent = 0.0
 	_eta_s = -1
+	_bytes = 0
+	_has_bytes = false
 	if _error_label != null:
 		_error_label.visible = false
 	if _buttons != null:
@@ -93,6 +101,7 @@ func show_error(kind: String) -> void:
 		_build()
 	_stop_timer()
 	_has_progress = false
+	_has_bytes = false
 	if _error_label != null:
 		_error_label.text = _tr("update.error." + kind)
 		_error_label.visible = true
@@ -123,9 +132,11 @@ func _set_stage(step: String) -> void:
 	_current_stage = step
 	if _stage_label != null:
 		_stage_label.text = _tr("update.stage." + step)
-	# The determinate bar belongs to the download; the other stages are quick.
+	# The determinate bar belongs to the download, but it only appears once real
+	# progress arrives — the Atom-feed fallback has no byte total, so showing the
+	# bar up front would leave it stuck at 0%. set_progress() reveals it.
 	if _bar != null:
-		_bar.visible = step == "downloading"
+		_bar.visible = false
 		if step != "downloading":
 			_bar.value = 0.0
 			_has_progress = false
@@ -143,6 +154,22 @@ func set_progress(percent: float, eta_seconds: int) -> void:
 		_bar.visible = true
 		_bar.value = _percent
 	_refresh_time_label()
+
+## Fallback-download readout: no byte total, so show how many bytes have
+## arrived so far (the bar stays hidden — there is nothing to fill it with).
+func set_bytes_downloaded(bytes: int) -> void:
+	if not is_open():
+		return
+	_bytes = bytes
+	_has_bytes = true
+	_refresh_time_label()
+
+static func _format_bytes(n: int) -> String:
+	if n >= 1048576:
+		return "%.1f MB" % (float(n) / 1048576.0)
+	if n >= 1024:
+		return "%.0f KB" % (float(n) / 1024.0)
+	return "%d B" % n
 
 func _start_timer() -> void:
 	_elapsed_s = 0.0
@@ -173,6 +200,9 @@ func _refresh_time_label() -> void:
 			else:
 				text += " · " + _tr("update.eta", ["%d:%02d" % [_eta_s / 60, _eta_s % 60]])
 		_timer_label.text = text
+	elif _current_stage == "downloading" and _has_bytes:
+		# Feed fallback: no total to percentage against — bytes arrived so far.
+		_timer_label.text = _tr("update.bytes", [_format_bytes(_bytes)])
 	else:
 		_timer_label.text = _tr("update.elapsed", ["%d:%02d" % [int(_elapsed_s) / 60, int(_elapsed_s) % 60]])
 

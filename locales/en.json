@@ -433,6 +433,7 @@
   "update.continue": "Keep using JO",
   "update.elapsed": "%s elapsed",
   "update.percent": "%d%%",
+  "update.bytes": "%s downloaded",
   "update.eta": "~%s left",
   "update.almost": "almost there…"
 }

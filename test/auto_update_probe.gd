@@ -78,10 +78,17 @@ func _test_release_decisions() -> void:
 	up._handle_release_info(200, ("{\"tag_name\": \"v%s\", \"assets\": []}" % local).to_utf8_buffer())
 	_check(_events.is_empty(), "tag equal to local version -> silent")
 
-	# A server error (non-200, not 404) is a network-class failure.
-	_events.clear()
-	up._handle_release_info(500, PackedByteArray())
-	_check(_events.size() == 1 and _events[0][0] == "failed" and _events[0][1] == "network", "server error -> 'network' kind")
+	# A server error (non-200, not 404) falls back to the github.com Atom feed
+	# rather than dead-ending — the feed has no API rate limit. The feed fetch is
+	# async and dies with the probe, and the assertion is the synchronous stage
+	# change, so pass/fail stays deterministic. A separate instance keeps its
+	# in-flight request from disturbing `up`'s later checks.
+	var up_feed := AutoUpdater.new()
+	var host_feed := Node.new()
+	add_child(host_feed)
+	up_feed.setup(host_feed, null)
+	up_feed._handle_release_info(500, PackedByteArray())
+	_check(up_feed._stage == "feed", "server error -> falls back to the feed")
 
 	# Newer tag but no asset for this platform: a real failure ("unknown" kind).
 	_events.clear()

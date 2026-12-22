@@ -25,6 +25,9 @@ signal updating(step: String)
 # Live download progress: percent complete (0-100) + a rolling ETA in seconds
 # (-1 when it can't be estimated yet, e.g. before any bytes have arrived).
 signal update_progress(percent: float, eta_seconds: int)
+# The Atom-feed fallback knows no byte total, so instead of a percent it
+# reports the raw bytes that have arrived so far.
+signal update_bytes_downloaded(bytes: int)
 
 const DEFAULT_REPO := "trainways/Jo"
 # PackedStringArray(...) is not a constant expression, so this can't be const.
@@ -43,6 +46,8 @@ const DOWNLOAD_TIMEOUT_SEC := 600.0
 var _owner: Node = null
 var _config: RefCounted = null
 var _http: HTTPRequest = null
+# The "owner/repo" the check and the feed fallback target (set in start()).
+var _repo := DEFAULT_REPO
 # "" | "check" | "download" — which request is in flight.
 var _stage := ""
 var _version := ""
@@ -77,6 +82,7 @@ func start() -> void:
 		var configured := String(_config.get_setting("update_repo", DEFAULT_REPO)).strip_edges()
 		if not configured.is_empty():
 			repo = configured
+	_repo = repo
 	# The check must run in body mode — a previous update may have left the
 	# shared HTTPRequest in file-download mode.
 	_http.set_download_file("")
@@ -91,10 +97,18 @@ func _request(url: String, headers: PackedStringArray) -> void:
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS:
-		_fail("network", "request failed (result %d)" % result)
+		# A failed launch check shouldn't dead-end: fall back to the Atom feed
+		# on github.com (no API rate limit) before giving up. A download-stage
+		# failure is a real failure.
+		if _stage == "check":
+			_fallback_to_feed()
+		else:
+			_fail("network", "request failed (result %d)" % result)
 		return
 	if _stage == "check":
 		_handle_release_info(response_code, body)
+	elif _stage == "feed":
+		_handle_feed(response_code, body)
 	elif _stage == "download":
 		_handle_zip_downloaded(response_code, body)
 
@@ -109,7 +123,10 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 			_stage = ""
 			push_warning("JO: auto-update: no releases found (GitHub 404)")
 			return
-		_fail("network", "GitHub API returned %d" % code)
+		# Rate-limited (403), server error, etc. The REST API is rate-limited
+		# and can refuse even when the network is fine — retry via the
+		# github.com Atom feed, which carries no API rate limit.
+		_fallback_to_feed()
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not (parsed is Dictionary):
@@ -142,6 +159,61 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 	_stage = "download"
 	_begin_download()
 
+# --- fallback: the github.com Atom release feed ------------------------------
+
+## The REST API (api.github.com) is rate-limited (60 requests/hour
+## unauthenticated) and can refuse even when the network is fine. When the
+## check fails for any reason other than "no releases" (404), fall back to the
+## Atom release feed on github.com — the same host a browser downloads from —
+## which carries no API rate limit.
+func _fallback_to_feed() -> void:
+	_stage = "feed"
+	_http.set_download_file("")
+	_http.set_keep_partial_download(false)
+	_request("https://github.com/%s/releases.atom" % _repo, API_HEADERS)
+
+func _handle_feed(code: int, body: PackedByteArray) -> void:
+	if code != 200:
+		_fail("network", "release feed returned %d" % code)
+		return
+	var tag := _latest_tag_from_feed(body.get_string_from_utf8())
+	if tag.is_empty():
+		_fail("unknown", "could not read a release tag from the feed")
+		return
+	var local := String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+	if not _is_newer(tag, local):
+		# Already on (or ahead of) the newest release — nothing to do, stay quiet.
+		_stage = ""
+		return
+	var os_name := OS.get_name()
+	if not ASSET_BY_OS.has(os_name):
+		_fail("unknown", "no update asset for platform %s" % os_name)
+		return
+	var asset_name := String(ASSET_BY_OS[os_name])
+	_version = tag.trim_prefix("v")
+	# The feed carries no asset sizes, so this download runs without a byte
+	# total: the modal shows the bytes downloaded so far instead of percent/ETA.
+	_url = "https://github.com/%s/releases/download/%s/%s" % [_repo, tag, asset_name]
+	_zip_path = "user://updates/jo-%s.zip" % _version
+	_total_bytes = 0
+	update_available.emit(_version)
+	updating.emit("downloading")
+	_stage = "download"
+	_begin_download()
+
+## The newest release tag from the Atom feed. The feed lists releases
+## newest-first, so the first "/releases/tag/<tag>" is the latest release.
+static func _latest_tag_from_feed(feed: String) -> String:
+	var marker := "/releases/tag/"
+	var idx := feed.find(marker)
+	if idx < 0:
+		return ""
+	var rest := feed.substr(idx + marker.length())
+	var end := rest.find('"')
+	if end <= 0:
+		return ""
+	return rest.substr(0, end)
+
 # --- step 2: zip download ----------------------------------------------------
 
 ## Download the zip straight to disk in chunks (file mode), keeping the partial
@@ -162,9 +234,14 @@ func _begin_download() -> void:
 	_request(_url, PackedStringArray())
 
 func _on_progress_tick() -> void:
-	if _http == null or _total_bytes <= 0:
+	if _http == null:
 		return
 	var downloaded := _http.get_downloaded_bytes()
+	if _total_bytes <= 0:
+		# No byte total (Atom-feed path): report the raw bytes arrived so far
+		# instead of a percent.
+		update_bytes_downloaded.emit(downloaded)
+		return
 	var now_ms := Time.get_ticks_msec()
 	_rate_samples.append([now_ms, downloaded])
 	# Keep a ~2s rolling window so the ETA tracks the current speed.

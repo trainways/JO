@@ -3677,6 +3677,7 @@ func _start_auto_updater() -> void:
 		auto_updater.updating.connect(_on_update_progress)
 		auto_updater.update_failed.connect(_on_update_failed)
 		auto_updater.update_progress.connect(_on_update_progress_data)
+		auto_updater.update_bytes_downloaded.connect(_on_update_progress_bytes)
 	auto_updater.start()
 
 func _on_update_available(version: String) -> void:
@@ -3691,6 +3692,10 @@ func _on_update_progress(step: String) -> void:
 func _on_update_progress_data(percent: float, eta_seconds: int) -> void:
 	if _update_modal != null:
 		_update_modal.set_progress(percent, eta_seconds)
+
+func _on_update_progress_bytes(bytes: int) -> void:
+	if _update_modal != null:
+		_update_modal.set_bytes_downloaded(bytes)
 
 func _on_update_failed(kind: String) -> void:
 	# Only surface the modal when an update was actually found and the attempt

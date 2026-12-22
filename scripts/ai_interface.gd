@@ -539,6 +539,9 @@ func _apply_locale() -> void:
 	history_select_all_checkbox.text = _tr("ui.history_select_all")
 	history_bulk_archive_button.text = _tr("ui.history_bulk_archive")
 	history_bulk_delete_button.text = _tr("ui.history_bulk_delete")
+	# Bulk selection is gone — rows are single-select (click to open), so hide
+	# the select-all / bulk bar and keep the picker a simple list.
+	history_bulk_bar.visible = false
 	archived_toggle.text = _tr("ui.history_archived_closed")
 	_refresh_history_menus()
 	_update_delete_confirm_dialog_locale()
@@ -2612,14 +2615,6 @@ func _make_history_row(summary: Dictionary) -> PanelContainer:
 	row.add_theme_constant_override("separation", 8)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.add_child(row)
-	var select_checkbox := CheckBox.new()
-	select_checkbox.focus_mode = Control.FOCUS_NONE
-	select_checkbox.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	select_checkbox.toggled.connect(func(pressed: bool) -> void:
-		_on_history_row_selected(session_id, pressed)
-	)
-	select_checkbox.set_pressed_no_signal(_history_selected_ids.has(session_id))
-	row.add_child(select_checkbox)
 	var active_icon := Label.new()
 	active_icon.custom_minimum_size = Vector2(14, 0)
 	active_icon.text = "✓" if is_active else ""
@@ -2695,7 +2690,7 @@ func _make_history_row(summary: Dictionary) -> PanelContainer:
 	panel.mouse_entered.connect(func() -> void:
 		panel.add_theme_stylebox_override("panel", hover_style))
 	panel.mouse_exited.connect(func() -> void:
-		panel.remove_theme_stylebox_override("panel"))
+		panel.add_theme_stylebox_override("panel", row_style))
 	panel.set_meta("history_session_id", session_id)
 	return panel
 
@@ -4886,8 +4881,41 @@ func _capped_conversation_messages() -> Array:
 		result.append({"role": role, "content": text})
 	return result
 
+## Extract the first balanced {...} JSON object from text that may carry a
+## preamble or trailing prose. String-aware (braces inside values are ignored),
+## so a multi-line "about" containing braces is safe. Returns the parsed
+## Dictionary, or null when there is no JSON object.
+static func _extract_json_object(text: String) -> Variant:
+	var start := text.find("{")
+	if start < 0:
+		return null
+	var depth := 0
+	var in_string := false
+	var escape := false
+	for i in range(start, text.length()):
+		var c := text.substr(i, 1)
+		if in_string:
+			if escape:
+				escape = false
+			elif c == "\\":
+				escape = true
+			elif c == "\"":
+				in_string = false
+			continue
+		if c == "\"":
+			in_string = true
+		elif c == "{":
+			depth += 1
+		elif c == "}":
+			depth -= 1
+			if depth == 0:
+				return JSON.parse_string(text.substr(start, i - start + 1))
+	return null
+
 ## Parse the model's {title, description} JSON reply and persist it to the
-## working agent context. Tolerates a fenced code block or stray text.
+## working agent context. Tolerates a fenced code block, a reasoning-model
+## preamble ("Generating Conversation Metadata…") before the JSON, or stray
+## prose.
 func _apply_context_summary(text: String) -> void:
 	var json_text := text.strip_edges()
 	# Strip a ```json ... ``` fence if present.
@@ -4898,12 +4926,11 @@ func _apply_context_summary(text: String) -> void:
 		if json_text.ends_with("```"):
 			json_text = json_text.substr(0, json_text.length() - 3)
 	json_text = json_text.strip_edges()
-	# Only attempt JSON parsing when the reply actually looks like a JSON
-	# object — JSON.parse_string logs an engine error on malformed input, and
-	# plain-prose replies are handled by the line-split fallback below.
-	var parsed: Variant = null
-	if json_text.begins_with("{"):
-		parsed = JSON.parse_string(json_text)
+	# Find the JSON object ANYWHERE in the reply: a reasoning model often
+	# prepends a preamble before it, and a begins_with("{") check would miss
+	# that and fall through to prose — which then mis-uses the preamble line
+	# as the title.
+	var parsed: Variant = _extract_json_object(json_text)
 	var title := ""
 	var description := ""
 	var about := ""

@@ -419,8 +419,17 @@
   "models.zoom_out": "Zoom out",
   "models.close": "Close",
   "models.unavailable": "This model isn't ready yet.",
-  "update.downloading": "JO is downloading an update (%s)…",
-  "update.installing": "JO is installing the update (%s)…",
-  "update.restarting": "Update installed — restarting JO…",
-  "update.failed": "Couldn't update — we'll try again next time."
+  "update.title": "Updating JO to %s…",
+  "update.stage.checking": "Checking for updates…",
+  "update.stage.downloading": "Downloading the update…",
+  "update.stage.installing": "Installing the update…",
+  "update.stage.restarting": "Restarting JO…",
+  "update.error.network": "I couldn't reach the update service. Check the internet connection, then try again.",
+  "update.error.download": "The download didn't finish. Let's try again.",
+  "update.error.write": "JO can't update itself from this folder. Try moving JO somewhere else (like your Documents), then update again.",
+  "update.error.extract": "JO couldn't unpack the update. Let's try again.",
+  "update.error.unknown": "Something went wrong updating. You can keep using JO — I'll try again next time.",
+  "update.retry": "Try again",
+  "update.continue": "Keep using JO",
+  "update.elapsed": "%s elapsed"
 }

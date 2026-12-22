@@ -76,6 +76,8 @@ run_gate "home seeding" \
 	"$GODOT" --headless --path . --script res://test/seed_probe.gd
 run_gate "web browser whitelist" \
 	"$GODOT" --headless --path . --script res://test/web_browser_probe.gd
+run_gate "update modal" \
+	"$GODOT" --headless --path . res://test/update_modal_probe.tscn
 
 # --- Node-scene gates (run via .tscn; they get_tree().quit(<code>)) ----------
 run_gate "e2e regression (UI)" \

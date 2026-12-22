@@ -43,8 +43,6 @@ const Onboarding := preload("res://scripts/onboarding.gd")
 @onready var error_strip: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip
 @onready var error_label: Label = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip/ErrorLabel
 @onready var error_ok_button: Button = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip/ErrorOkButton
-@onready var update_strip: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/UpdateStrip
-@onready var update_label: Label = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/UpdateStrip/UpdateLabel
 @onready var composer_icons: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons
 @onready var busy_pole: Control = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons/BusyPole
 @onready var context_name_label: Label = $RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader/ContextNameLabel
@@ -185,8 +183,6 @@ func _ready() -> void:
 	ai_handler.agent_paused_for_user.connect(_on_agent_paused_for_user)
 	ai_handler.response_retry_attempt.connect(_on_response_retry_attempt)
 	
-	_start_auto_updater()
-	
 	model_catalog = preload("res://scripts/model_catalog.gd").new()
 	model_catalog.setup(self, config_manager)
 	model_catalog.catalog_updated.connect(_on_model_catalog_updated)
@@ -198,6 +194,10 @@ func _ready() -> void:
 	if locale_manager == null:
 		locale_manager = preload("res://scripts/locale_manager.gd").new()
 		locale_manager.setup(config_manager)
+	
+	# The update modal needs the locale manager for its text, so it is wired
+	# up here (after locale_manager exists), not earlier in _ready.
+	_start_auto_updater()
 	
 	config_dialog = preload("res://scripts/config_dialog.gd").new()
 	config_dialog.setup(config_manager, model_catalog, locale_manager, skills_manager, project_index)
@@ -3657,11 +3657,19 @@ func _animate_to_fullscreen() -> void:
 	)
 
 # Self-update from GitHub Releases (exported builds only — see
-# scripts/auto_updater.gd). start() is a no-op in the editor.
+# scripts/auto_updater.gd). start() is a no-op in the editor. The guided
+# update UI is a full-screen modal (update_modal.gd): it greys out the app,
+# shows the stage + an indeterminate progress bar + an elapsed timer, and on
+# failure offers a calm "try again / keep using JO" choice.
 var auto_updater: RefCounted = null
-var _update_version := ""
+var _update_modal: Node = null
 
 func _start_auto_updater() -> void:
+	if _update_modal == null:
+		_update_modal = preload("res://scripts/update_modal.gd").new()
+		add_child(_update_modal)
+		_update_modal.setup(self, locale_manager)
+		_update_modal.retry_requested.connect(_on_update_retry)
 	if auto_updater == null:
 		auto_updater = preload("res://scripts/auto_updater.gd").new()
 		auto_updater.setup(self, config_manager)
@@ -3670,44 +3678,21 @@ func _start_auto_updater() -> void:
 		auto_updater.update_failed.connect(_on_update_failed)
 	auto_updater.start()
 
-# Guided-update notices in the composer status slot (same home as errors):
-# the flow itself is automatic — the strip just tells the user what is
-# happening, so a restart never comes out of nowhere.
 func _on_update_available(version: String) -> void:
-	_update_version = version
+	if _update_modal != null:
+		_update_modal.show_update(version)
 
 func _on_update_progress(step: String) -> void:
-	match step:
-		"downloading":
-			_show_update_strip(_tr("update.downloading", [_update_version]))
-		"installing":
-			_show_update_strip(_tr("update.installing", [_update_version]))
-		"restarting":
-			_show_update_strip(_tr("update.restarting"))
-		_:
-			_show_update_strip(step)
+	if _update_modal != null:
+		_update_modal.set_stage(step)
 
-func _on_update_failed(_reason: String) -> void:
-	# The detail stays in the logs; the user gets the calm version.
-	_show_update_strip(_tr("update.failed"))
-	var t := get_tree().create_timer(8.0)
-	t.timeout.connect(_hide_update_strip)
+func _on_update_failed(kind: String) -> void:
+	if _update_modal != null:
+		_update_modal.show_error(kind)
 
-func _show_update_strip(text: String) -> void:
-	if update_label != null:
-		update_label.text = text
-	if composer_icons != null:
-		composer_icons.visible = false
-	if busy_pole != null:
-		busy_pole.visible = false
-	if update_strip != null:
-		update_strip.visible = true
-
-func _hide_update_strip() -> void:
-	if update_strip != null:
-		update_strip.visible = false
-	if composer_icons != null:
-		composer_icons.visible = not _request_busy
+func _on_update_retry() -> void:
+	if auto_updater != null:
+		auto_updater.start()
 
 # --- gallery masonry ---------------------------------------------------------
 
@@ -5486,8 +5471,6 @@ func initialize_ui() -> void:
 	# height so swapping between them never resizes the composer.
 	if error_strip != null:
 		error_strip.custom_minimum_size = Vector2(0, 44)
-	if update_strip != null:
-		update_strip.custom_minimum_size = Vector2(0, 44)
 	_setup_voice_ui()
 	setup_skills_dropdown()
 	_update_capability_toggles()

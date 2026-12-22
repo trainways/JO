@@ -412,18 +412,6 @@ layout_mode = 2
 flat = true
 text = ""
 
-[node name="UpdateStrip" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="UpdateLabel" type="Label" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/UpdateStrip"]
-layout_mode = 2
-size_flags_horizontal = 3
-autowrap_mode = 3
-text = ""
-
 [node name="ComposerIcons" type="HBoxContainer" parent="RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox"]
 layout_mode = 2
 size_flags_horizontal = 3

@@ -20,7 +20,7 @@ extends RefCounted
 ##   update_repo  — "owner/repo" on GitHub (default trainways/Jo)
 
 signal update_available(version: String)
-signal update_failed(reason: String)
+signal update_failed(kind: String)
 signal updating(step: String)
 
 const DEFAULT_REPO := "trainways/Jo"
@@ -76,11 +76,11 @@ func start() -> void:
 func _request(url: String, headers: PackedStringArray) -> void:
 	var err := _http.request(url, headers)
 	if err != OK:
-		_fail("could not start request (%d)" % err)
+		_fail("network", "could not start request (%d)" % err)
 
 func _on_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS:
-		_fail("request failed (result %d)" % result)
+		_fail("network", "request failed (result %d)" % result)
 		return
 	if _stage == "check":
 		_handle_release_info(response_code, body)
@@ -98,11 +98,11 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 			_stage = ""
 			push_warning("JO: auto-update: no releases found (GitHub 404)")
 			return
-		_fail("GitHub API returned %d" % code)
+		_fail("network", "GitHub API returned %d" % code)
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if not (parsed is Dictionary):
-		_fail("could not parse release info")
+		_fail("unknown", "could not parse release info")
 		return
 	var tag := String(parsed.get("tag_name", ""))
 	var local := String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
@@ -110,7 +110,7 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 		return
 	var os_name := OS.get_name()
 	if not ASSET_BY_OS.has(os_name):
-		_fail("no update asset for platform %s" % os_name)
+		_fail("unknown", "no update asset for platform %s" % os_name)
 		return
 	var asset_name := String(ASSET_BY_OS[os_name])
 	var url := ""
@@ -118,7 +118,7 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 		if asset is Dictionary and String(asset.get("name", "")) == asset_name:
 			url = String(asset.get("browser_download_url", ""))
 	if url.is_empty():
-		_fail("release %s has no %s asset" % [tag, asset_name])
+		_fail("unknown", "release %s has no %s asset" % [tag, asset_name])
 		return
 	_version = tag.trim_prefix("v")
 	_url = url
@@ -132,12 +132,12 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 
 func _handle_zip_downloaded(code: int, body: PackedByteArray) -> void:
 	if code != 200 or body.is_empty():
-		_fail("download failed (HTTP %d)" % code)
+		_fail("download", "download failed (HTTP %d)" % code)
 		return
 	DirAccess.make_dir_recursive_absolute("user://updates")
 	var out := FileAccess.open(_zip_path, FileAccess.WRITE)
 	if out == null:
-		_fail("could not write %s" % _zip_path)
+		_fail("write", "could not write %s" % _zip_path)
 		return
 	out.store_buffer(body)
 	out.close()
@@ -170,10 +170,10 @@ func _extract_and_swap() -> void:
 	else:
 		code = OS.execute("unzip", PackedStringArray(["-o", zip, "-d", dest]))
 	if code != 0:
-		_fail("could not extract %s (exit %d)" % [_zip_path, code])
+		_fail("extract", "could not extract %s (exit %d)" % [_zip_path, code])
 		return
 	if not _swap_binaries(extract_dir, exe):
-		_fail("could not swap binaries — the install folder may not be writable")
+		_fail("write", "could not swap binaries — the install folder may not be writable")
 		return
 	_relaunch(exe)
 
@@ -246,7 +246,7 @@ func _relaunch(exe: String) -> void:
 	updating.emit("restarting")
 	var pid := OS.create_process(exe, PackedStringArray())
 	if pid <= 0:
-		_fail("could not relaunch %s" % exe)
+		_fail("unknown", "could not relaunch %s" % exe)
 		return
 	var tree := _owner.get_tree()
 	if tree != null:
@@ -296,7 +296,7 @@ static func _parse_version(v: String) -> Array:
 		nums.append(int(head) if head.is_valid_int() else 0)
 	return nums
 
-func _fail(reason: String) -> void:
+func _fail(kind: String, reason: String) -> void:
 	_stage = ""
-	update_failed.emit(reason)
-	push_warning("JO: auto-update stopped: %s" % reason)
+	update_failed.emit(kind)
+	push_warning("JO: auto-update stopped [%s]: %s" % [kind, reason])

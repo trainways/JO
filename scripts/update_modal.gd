@@ -1,0 +1,234 @@
+extends Node
+## The update modal — a kid-friendly, full-screen "JO is updating" overlay.
+##
+## Greys out the app (an input-swallowing blocker), shows a centred card with
+## the current stage, an indeterminate progress bar while downloading, and an
+## elapsed timer. On failure it swaps to a calm message with "Try again" /
+## "Keep using JO" — the child can always carry on using the app.
+##
+## Dependency-injected like the other lightboxes: the host supplies the tree.
+## Text comes from the locale manager (TranslationServer holds no translations
+## in JO — locale_manager owns en.json).
+
+signal retry_requested()
+signal dismissed()
+
+var _host: Control = null
+var _locale: RefCounted = null
+
+var _overlay: ColorRect = null
+var _panel: PanelContainer = null
+var _title_label: Label = null
+var _stage_label: Label = null
+var _bar: ProgressBar = null
+var _timer_label: Label = null
+var _error_label: Label = null
+var _buttons: HBoxContainer = null
+
+var _version := ""
+var _elapsed_s := 0.0
+var _timer: Timer = null
+var _bar_tween: Tween = null
+
+func setup(host: Control, locale_mgr: RefCounted) -> void:
+	_host = host
+	_locale = locale_mgr
+
+func is_open() -> bool:
+	return _overlay != null and is_instance_valid(_overlay)
+
+func _tr(key: String, args: Array = []) -> String:
+	if _locale != null:
+		return _locale.get_text(key, args)
+	return key
+
+## Show the modal for an update to `version` (idempotent — refreshes the title).
+func show_update(version: String) -> void:
+	_version = version
+	if is_open():
+		# A retry: a previous failure may have left the error view showing —
+		# restore the progress view, then refresh the title.
+		_reset_to_progress_view()
+		if _title_label != null:
+			_title_label.text = _tr("update.title", [version])
+		return
+	_build()
+	_elapsed_s = 0.0
+	_set_stage("checking")
+	_start_timer()
+
+func _reset_to_progress_view() -> void:
+	if _error_label != null:
+		_error_label.visible = false
+	if _buttons != null:
+		_buttons.visible = false
+	if _stage_label != null:
+		_stage_label.visible = true
+	if _timer_label != null:
+		_timer_label.visible = true
+
+## Update the stage: "checking" / "downloading" / "installing" / "restarting".
+func set_stage(step: String) -> void:
+	if is_open():
+		_set_stage(step)
+
+## Swap to the kid-friendly error view for a failure `kind`.
+func show_error(kind: String) -> void:
+	if not is_open():
+		_build()
+	_stop_timer()
+	_set_bar_active(false)
+	if _error_label != null:
+		_error_label.text = _tr("update.error." + kind)
+		_error_label.visible = true
+	if _buttons != null:
+		_buttons.visible = true
+	if _stage_label != null:
+		_stage_label.visible = false
+	if _bar != null:
+		_bar.visible = false
+	if _timer_label != null:
+		_timer_label.visible = false
+
+## Close the modal (the child chose to keep using the app).
+func dismiss() -> void:
+	if not is_open():
+		return
+	_stop_timer()
+	_set_bar_active(false)
+	var overlay := _overlay
+	_overlay = null
+	_panel = null
+	dismissed.emit()
+	if overlay != null:
+		overlay.queue_free()
+
+# --- internals ---------------------------------------------------------------
+
+func _set_stage(step: String) -> void:
+	if _stage_label != null:
+		_stage_label.text = _tr("update.stage." + step)
+	# The bar only animates during the (long) download; the other stages are quick.
+	_set_bar_active(step == "downloading")
+
+func _set_bar_active(active: bool) -> void:
+	if _bar == null:
+		return
+	_bar.visible = active
+	if active:
+		if _bar_tween != null and _bar_tween.is_valid():
+			return
+		_bar.value = 0.0
+		_bar_tween = _bar.create_tween().set_loops()
+		_bar_tween.tween_property(_bar, "value", 100.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_bar_tween.tween_property(_bar, "value", 0.0, 1.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		if _bar_tween != null:
+			_bar_tween.kill()
+			_bar_tween = null
+		_bar.value = 0.0
+
+func _start_timer() -> void:
+	_elapsed_s = 0.0
+	_update_timer_label()
+	if _timer != null:
+		_timer.stop()
+	else:
+		_timer = Timer.new()
+		_timer.wait_time = 0.5
+		_timer.timeout.connect(_on_timer_tick)
+		_host.add_child(_timer)
+	_timer.start()
+
+func _on_timer_tick() -> void:
+	_elapsed_s += 0.5
+	_update_timer_label()
+
+func _update_timer_label() -> void:
+	if _timer_label != null:
+		_timer_label.text = _tr("update.elapsed", ["%d:%02d" % [int(_elapsed_s) / 60, int(_elapsed_s) % 60]])
+
+func _stop_timer() -> void:
+	if _timer != null:
+		_timer.stop()
+		_timer.queue_free()
+		_timer = null
+
+func _build() -> void:
+	_overlay = ColorRect.new()
+	_overlay.color = Color(0, 0, 0, 0.6)
+	_overlay.z_index = 200
+	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP  # grey-out: swallow input
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_host.add_child(_overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(center)
+
+	_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.11, 0.12, 0.15, 0.98)
+	sb.set_corner_radius_all(16)
+	sb.set_border_width_all(1)
+	sb.border_color = Color(1, 1, 1, 0.12)
+	sb.content_margin_left = 30.0
+	sb.content_margin_right = 30.0
+	sb.content_margin_top = 26.0
+	sb.content_margin_bottom = 26.0
+	_panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	vbox.custom_minimum_size = Vector2(400, 0)
+	_panel.add_child(vbox)
+
+	_title_label = Label.new()
+	_title_label.text = _tr("update.title", [_version])
+	_title_label.add_theme_font_size_override("font_size", 19)
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(_title_label)
+
+	_stage_label = Label.new()
+	_stage_label.add_theme_font_size_override("font_size", 14)
+	_stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_label.add_theme_color_override("font_color", Color(0.82, 0.86, 0.94))
+	vbox.add_child(_stage_label)
+
+	_bar = ProgressBar.new()
+	_bar.min_value = 0.0
+	_bar.max_value = 100.0
+	_bar.value = 0.0
+	_bar.show_percentage = false
+	_bar.custom_minimum_size = Vector2(0, 10)
+	_bar.visible = false
+	vbox.add_child(_bar)
+
+	_timer_label = Label.new()
+	_timer_label.add_theme_font_size_override("font_size", 12)
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_label.add_theme_color_override("font_color", Color(0.62, 0.66, 0.74))
+	vbox.add_child(_timer_label)
+
+	_error_label = Label.new()
+	_error_label.add_theme_font_size_override("font_size", 15)
+	_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_error_label.visible = false
+	vbox.add_child(_error_label)
+
+	_buttons = HBoxContainer.new()
+	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_buttons.add_theme_constant_override("separation", 14)
+	_buttons.visible = false
+	vbox.add_child(_buttons)
+	var retry := Button.new()
+	retry.text = _tr("update.retry")
+	retry.pressed.connect(func() -> void: retry_requested.emit())
+	_buttons.add_child(retry)
+	var keep := Button.new()
+	keep.text = _tr("update.continue")
+	keep.pressed.connect(dismiss)
+	_buttons.add_child(keep)

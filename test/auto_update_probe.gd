@@ -11,7 +11,7 @@ const AutoUpdater := preload("res://scripts/auto_updater.gd")
 
 ## Keep in sync when adding checks: a script error mid-probe aborts the rest
 ## of it silently, which would otherwise run fewer checks and still exit 0.
-const EXPECTED_CHECKS := 28
+const EXPECTED_CHECKS := 29
 
 var _checks := 0
 var _failures := 0
@@ -78,11 +78,16 @@ func _test_release_decisions() -> void:
 	up._handle_release_info(200, ("{\"tag_name\": \"v%s\", \"assets\": []}" % local).to_utf8_buffer())
 	_check(_events.is_empty(), "tag equal to local version -> silent")
 
-	# Newer tag but no asset for this platform: a real failure, with the asset
-	# named in the reason.
+	# A server error (non-200, not 404) is a network-class failure.
+	_events.clear()
+	up._handle_release_info(500, PackedByteArray())
+	_check(_events.size() == 1 and _events[0][0] == "failed" and _events[0][1] == "network", "server error -> 'network' kind")
+
+	# Newer tag but no asset for this platform: a real failure ("unknown" kind).
+	_events.clear()
 	up._handle_release_info(200, "{\"tag_name\": \"v999.0.0\", \"assets\": []}".to_utf8_buffer())
 	_check(_events.size() == 1 and _events[0][0] == "failed", "newer tag without asset -> failed")
-	_check(_events.size() == 1 and String(_events[0][1]).contains("jo-linux.zip"), "failure names the missing asset")
+	_check(_events.size() == 1 and String(_events[0][1]) == "unknown", "missing asset -> 'unknown' kind")
 
 	# Newer tag + matching asset: announce, then advance to the download stage.
 	# (The download URL points at a dead local port — the request dies with the

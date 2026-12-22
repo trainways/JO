@@ -295,14 +295,26 @@ func _apply_composer_styles() -> void:
 	status_label.add_theme_font_size_override("font_size", 12)
 	status_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
 	
-	# Build version in the footer's right corner: which build is running should
-	# never be a guess (it matters when testing releases against each other).
+	# The build version floats in the bottom-right corner as a watermark: an
+	# overlay that never affects layout and never eats clicks (MOUSE_FILTER_IGNORE).
 	var version_label := Label.new()
-	version_label.name = "VersionLabel"
+	version_label.name = "FloatingVersion"
 	version_label.text = "v" + String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 	version_label.add_theme_font_size_override("font_size", 12)
-	version_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
-	(status_bar.get_node("StatusHBox") as HBoxContainer).add_child(version_label)
+	version_label.add_theme_color_override("font_color", Color(0.75, 0.75, 0.78, 1.0))
+	version_label.modulate.a = 0.5
+	version_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	version_label.z_index = 50
+	version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	version_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	version_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	version_label.offset_left = -96.0
+	version_label.offset_right = -12.0
+	version_label.offset_top = -30.0
+	version_label.offset_bottom = -10.0
+	add_child(version_label)
+	# The shortcut hint occupied this same corner — the version owns it now.
+	shortcut_hint.visible = false
 	
 	prompt_text_edit.add_theme_constant_override("line_spacing", 4)
 	messages_container.add_theme_constant_override("separation", 10)
@@ -505,7 +517,6 @@ func _apply_chat_anchor() -> void:
 
 func _on_dock_resized() -> void:
 	var compact: bool = size.x < 360
-	shortcut_hint.visible = not compact
 	prompt_text_edit.custom_minimum_size.y = 56 if compact else 64
 	_update_autocomplete_height()
 
@@ -1414,7 +1425,7 @@ func _sync_request_ui_state() -> void:
 	var handler_busy: bool = ai_handler.is_busy() if ai_handler else false
 	_set_request_busy(handler_busy)
 	if not handler_busy:
-		status_label.text = _tr("ui.ready")
+		status_label.text = ""
 
 func _set_request_busy(busy: bool) -> void:
 	_request_busy = busy
@@ -1457,7 +1468,7 @@ func _update_queue_status() -> void:
 	elif queue_size > 0:
 		status_label.text = _tr("ui.status_queued", [queue_size])
 	elif not _request_busy:
-		status_label.text = _tr("ui.ready")
+		status_label.text = ""
 
 func _dispatch_queued_request(_user_prompt: String, _options: Dictionary) -> void:
 	_begin_assistant_message()
@@ -1595,7 +1606,7 @@ func _on_query_cancelled() -> void:
 		chat_history.add_message("assistant", _tr("ui.request_cancelled"), false)
 	_current_agent_log_text = ""
 	_refresh_history_ui()
-	_release_ui_after_terminal_event(_tr("ui.ready"))
+	_release_ui_after_terminal_event("")
 	_sync_request_ui_state()
 
 func _release_ui_after_terminal_event(idle_status: String) -> void:
@@ -3163,7 +3174,7 @@ func _on_model_refresh_finished() -> void:
 		# artefacts, history and skills all keep working.
 		status_label.text = _tr("ui.status_server_offline")
 	elif status_label.text == _tr("ui.status_loading_models"):
-		status_label.text = _tr("ui.ready")
+		status_label.text = ""
 	_update_composer_availability()
 
 ## The composer is only useful with a reachable server: hide the text area (and
@@ -3178,7 +3189,7 @@ func _update_composer_availability() -> void:
 
 func _on_model_catalog_updated(_entries: Array) -> void:
 	if model_catalog.get_entries().size() > 0 and status_label.text == _tr("ui.status_loading_models"):
-		status_label.text = _tr("ui.ready")
+		status_label.text = ""
 
 func _connect_index_status_signals() -> void:
 	if project_index == null:

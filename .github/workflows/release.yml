@@ -98,3 +98,99 @@ jobs:
           - jo-macos.zip: macOS (unsigned build - right-click > Open on first launch, or codesign locally)
           EOF
           gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "JO $TAG" --notes-file notes.md
+
+      - name: Register in the app catalog
+        # JO Hub reads the catalog (index repo) to discover updates. Until the
+        # hub takes JO over (§10 of johub/DESIGN.md), JO's own in-app updater
+        # still serves existing installs; this step makes the release visible
+        # to every hub. Bootstrap once: create the catalog repo (default
+        # trainways/apps), seed catalog/store.json from johub, and add a
+        # fine-grained PAT (contents: write) as the CATALOG_TOKEN secret.
+        env:
+          CATALOG_TOKEN: ${{ secrets.CATALOG_TOKEN }}
+          CATALOG_REPO: ${{ vars.CATALOG_REPO }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          catalog_repo="${CATALOG_REPO:-trainways/apps}"
+          if [ -z "${CATALOG_TOKEN:-}" ]; then
+            echo "::error::CATALOG_TOKEN is not set — the release published, but the catalog was NOT updated. Add a fine-grained PAT (contents: write on ${catalog_repo}) as a repository secret."
+            exit 1
+          fi
+          ver="${TAG#v}"
+          work="$(mktemp -d)"
+          git clone --depth 1 "https://x-access-token:${CATALOG_TOKEN}@github.com/${catalog_repo}.git" "$work/catalog"
+          python3 - "$work/catalog/store.json" "$ver" "$TAG" <<'PY'
+          import hashlib, json, os, sys
+          from datetime import datetime, timezone
+
+          path, ver, tag = sys.argv[1], sys.argv[2], sys.argv[3]
+          try:
+              with open(path) as f:
+                  catalog = json.load(f)
+          except (FileNotFoundError, json.JSONDecodeError):
+              catalog = {"version": 1, "apps": {}}
+          catalog.setdefault("version", 1)
+          catalog.setdefault("apps", {})
+
+          app = catalog["apps"].setdefault(
+              "jo",
+              {
+                  "title": "JO",
+                  "description": "A warm, simple, beautiful conversational companion.",
+                  "releases": [],
+              },
+          )
+
+          assets = {}
+          for platform, fname, exe in [
+              ("Windows", "jo-windows.zip", "jo-windows.exe"),
+              ("Linux", "jo-linux.zip", "jo-linux"),
+              ("macOS", "jo-macos.zip", "JO.app/Contents/MacOS/JO"),
+          ]:
+              p = os.path.join("dist", fname)
+              with open(p, "rb") as f:
+                  assets[platform] = {
+                      "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{fname}",
+                      "sha256": hashlib.sha256(f.read()).hexdigest(),
+                      "size": os.path.getsize(p),
+                      "exe": exe,
+                      "format": "zip",
+                  }
+
+          release = {
+              "version": ver,
+              "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+              "notes": "Cross-platform builds of JO.",
+              "assets": assets,
+          }
+          app["releases"] = [r for r in app["releases"] if r.get("version") != ver] + [release]
+
+          def vkey(r):
+              try:
+                  return tuple(int(x) for x in str(r.get("version", "0")).split("."))
+              except ValueError:
+                  return (0,)
+
+          app["releases"].sort(key=vkey, reverse=True)
+
+          with open(path, "w") as f:
+              json.dump(catalog, f, indent=2)
+              f.write("\n")
+          PY
+          cd "$work/catalog"
+          git config user.name "JO release bot"
+          git config user.email "hub@trainways.local"
+          git add store.json
+          git commit -m "catalog: jo ${ver}"
+          branch="$(git rev-parse --abbrev-ref HEAD)"
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${branch}"; then
+              echo "Catalog updated: ${catalog_repo} (jo ${ver})"
+              exit 0
+            fi
+            echo "Push rejected (attempt ${attempt}); rebasing…"
+            git pull --rebase origin "$branch" || true
+          done
+          echo "::error::Could not push the catalog update after 3 attempts."
+          exit 1

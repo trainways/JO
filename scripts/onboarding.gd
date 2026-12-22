@@ -85,11 +85,16 @@ static func jo_home_missing() -> bool:
 
 ## --- bundled content seeding ------------------------------------------------
 
-## Copy the packaged starter content (skills, music, pictures) into a home so
-## a fresh install arrives populated instead of with empty folders. Idempotent:
-## only MISSING files are copied — existing user files always win. Called at
-## startup (before skills load), so homes onboarded before the content was
-## packaged are repaired on the next launch too.
+const _MUSIC_README := "Music for JO lives here.\nAdd .mp3 / .ogg files (or folders of them) and JO's jukebox will find them.\n"
+const _PICTURES_README := "Pictures for JO live here.\nAdd images (or folders of images) and JO's gallery will find them.\n"
+
+## Make a fresh install arrive ready: seed the packaged starter skills into the
+## home and make sure the Music / Pictures / history folders exist (with a small
+## README so they're never silently empty). Media itself is NOT packaged — the
+## family library stays out of the repo and release; proper distro media will be
+## produced separately. Idempotent: only missing files are written, existing
+## user files always win. Runs at startup (before skills load), so homes
+## onboarded before this existed are repaired too.
 static func seed_bundled_content(home: String, config_mgr = null) -> void:
 	if home.is_empty() or not DirAccess.dir_exists_absolute(home):
 		return
@@ -104,19 +109,28 @@ static func seed_bundled_content(home: String, config_mgr = null) -> void:
 			music_dest = config_mgr.resolve_folder(String(folders.get("audio", "./Music")))
 			pics_dest = config_mgr.resolve_folder(String(folders.get("image", "./Pictures")))
 			hist_dest = config_mgr.resolve_folder(String(folders.get("history", "./history")))
-	DirAccess.make_dir_recursive_absolute(hist_dest)
-	# The starter bundle lives under defaults/ — a scannable, exportable
-	# res:// location (dot-directories like .jo are never packaged by the
-	# exporter, so the bundle must not live there).
+	# The starter skills live under defaults/ — a scannable, exportable res://
+	# location (dot-directories like .jo are never packaged by the exporter).
 	_seed_copy_dir("res://defaults/skills", skills_dest)
-	_seed_copy_dir("res://defaults/media/Music", music_dest)
-	_seed_copy_dir("res://defaults/media/Pictures", pics_dest)
+	_seed_folder_with_readme(music_dest, _MUSIC_README)
+	_seed_folder_with_readme(pics_dest, _PICTURES_README)
+	DirAccess.make_dir_recursive_absolute(hist_dest)
+
+## Create a folder + drop a README into it (only when the README is missing),
+## so the folder is never silently empty.
+static func _seed_folder_with_readme(dest: String, readme: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dest)
+	var readme_path := dest.path_join("README.md")
+	if FileAccess.file_exists(readme_path):
+		return
+	var f := FileAccess.open(readme_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(readme)
+		f.close()
 
 ## Recursively copy every file from a res:// folder into a destination that
 ## may live on disk. Only missing files are written; folders are created as
-## needed. Bundled media carries a ".pkg" marker suffix (it defeats Godot's
-## importer so the raw file exports — see seed_bundled_content); the home gets
-## the real filename. Returns the number of files copied.
+## needed. Returns the number of files copied.
 static func _seed_copy_dir(src_dir: String, dest_dir: String) -> int:
 	var src := DirAccess.open(src_dir)
 	if src == null:
@@ -128,11 +142,9 @@ static func _seed_copy_dir(src_dir: String, dest_dir: String) -> int:
 	var entry := src.get_next()
 	while entry != "":
 		var src_path := src_dir.path_join(entry)
-		var dest_path := dest_dir.path_join(entry.trim_suffix(".pkg"))
+		var dest_path := dest_dir.path_join(entry)
 		if src.current_is_dir():
 			copied += _seed_copy_dir(src_path, dest_path)
-		elif entry.ends_with(".import"):
-			pass # stale import metadata is never seeded
 		elif not FileAccess.file_exists(dest_path):
 			var in_f := FileAccess.open(src_path, FileAccess.READ)
 			var out_f := FileAccess.open(dest_path, FileAccess.WRITE)

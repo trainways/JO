@@ -14,6 +14,10 @@ var entries: Array = []
 var _jobs: Array = []
 var _current_job: Dictionary = {}
 var _is_refreshing: bool = false
+# Per-provider /v1/models reachability from the latest refresh. Tracked
+# separately from `entries` because a fallback entry is added even when the
+# fetch FAILS — so a non-empty catalog does not mean the server answered.
+var _reachable_providers := {}
 
 func setup(owner: Node, config_mgr: RefCounted) -> void:
 	config_manager = config_mgr
@@ -36,9 +40,18 @@ func get_entries_for_provider(provider_id: String) -> Array:
 			result.append(entry)
 	return result
 
+## True when at least one provider's /v1/models answered the latest refresh —
+## i.e. a working server is configured and reachable.
+func any_provider_reachable() -> bool:
+	for reachable in _reachable_providers.values():
+		if bool(reachable):
+			return true
+	return false
+
 func refresh_all() -> void:
 	_jobs.clear()
 	entries.clear()
+	_reachable_providers.clear()
 	_is_refreshing = true
 	refresh_started.emit()
 	
@@ -115,6 +128,8 @@ func _on_request_completed(result: int, response_code: int, _headers: PackedStri
 	var provider_id: String = String(_current_job.get("provider_id", ""))
 	var provider_cfg: Dictionary = config_manager.get_provider_config(provider_id)
 	var body_text: String = body.get_string_from_utf8()
+	var reachable := result == HTTPRequest.RESULT_SUCCESS and response_code >= 200 and response_code < 300
+	_reachable_providers[provider_id] = reachable
 	
 	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
 		push_warning("JO: could not list models for %s (HTTP %d)" % [provider_id, response_code])

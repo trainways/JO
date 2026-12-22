@@ -3155,6 +3155,17 @@ func _on_model_refresh_started() -> void:
 func _on_model_refresh_finished() -> void:
 	if status_label.text == _tr("ui.status_loading_models"):
 		status_label.text = _tr("ui.ready")
+	_update_composer_availability()
+
+## The composer is only useful with a reachable server: hide the text area (and
+## send) until a provider's /v1/models answers. An offline or unconfigured
+## server is the default state — the composer returns once one works.
+func _update_composer_availability() -> void:
+	var reachable: bool = model_catalog != null and model_catalog.any_provider_reachable()
+	if prompt_text_edit != null:
+		prompt_text_edit.visible = reachable
+	if send_button != null:
+		send_button.visible = reachable
 
 func _on_model_catalog_updated(_entries: Array) -> void:
 	if model_catalog.get_entries().size() > 0 and status_label.text == _tr("ui.status_loading_models"):
@@ -5179,9 +5190,12 @@ func _load_thumb_image(path: String) -> Image:
 	if im.get_width() > THUMB_MAX_W:
 		# Image.resize() has no aspect-preserving shorthand — compute the
 		# scaled height explicitly (passing -1 trips "height must be > 0").
+		# BILINEAR (not LANCZOS): at 360px thumbnails the quality difference is
+		# invisible, and LANCZOS on a multi-megapixel original is a main-thread
+		# stall the first time a folder is viewed.
 		var new_h := int(round(float(im.get_height()) * float(THUMB_MAX_W) / float(im.get_width())))
 		if new_h > 0:
-			im.resize(THUMB_MAX_W, new_h, Image.INTERPOLATE_LANCZOS)
+			im.resize(THUMB_MAX_W, new_h, Image.INTERPOLATE_BILINEAR)
 	if not thumb_path.is_empty():
 		_ensure_dir(thumb_path.get_base_dir())
 		im.save_webp(thumb_path, true, 0.85)
@@ -5495,6 +5509,7 @@ func initialize_ui() -> void:
 	prompt_text_edit.text_changed.connect(_on_prompt_text_changed)
 	prompt_text_edit.caret_changed.connect(_update_autocomplete)
 	model_catalog.refresh_all()
+	_update_composer_availability()
 	_update_request_ui_state()
 	_setup_viewer_tabs()
 

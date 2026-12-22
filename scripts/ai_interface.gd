@@ -89,6 +89,7 @@ var composer_autocomplete: RefCounted = null
 var locale_manager: RefCounted = null
 var project_index: RefCounted = null
 var _styles: RefCounted = null
+var _widgets: RefCounted = null
 
 var _active_assistant_panel: PanelContainer = null
 var _last_error_code: String = ""
@@ -792,15 +793,9 @@ func _make_assistant_left_col(copy_getter: Callable, panel: Control, meta_getter
 const ACTION_REST_ALPHA := 0.5
 
 func _apply_hover_fade(button: Button) -> void:
-	button.modulate.a = ACTION_REST_ALPHA
-	button.mouse_entered.connect(func() -> void:
-		var tw := button.create_tween()
-		tw.tween_property(button, "modulate:a", 1.0, 0.15)
-	)
-	button.mouse_exited.connect(func() -> void:
-		var tw := button.create_tween()
-		tw.tween_property(button, "modulate:a", ACTION_REST_ALPHA, 0.15)
-	)
+	# One shared hover-fade implementation (ui_widgets.gd) so every quiet icon
+	# fades identically.
+	_get_widgets().apply_hover_fade(button, ACTION_REST_ALPHA)
 
 func _make_info_button(meta_getter: Callable) -> Button:
 	var button := Button.new()
@@ -1818,29 +1813,27 @@ func _apply_scroll_position() -> void:
 func _setup_jump_to_bottom() -> void:
 	if _jump_button != null:
 		return
-	_jump_button = Button.new()
+	# Built by the shared icon-button factory; the floating-pill look (soft bg,
+	# border, shadow) comes through opts, so the widget stays ONE component.
+	_jump_button = _get_widgets().icon_button({
+		"text": "↓",
+		"tooltip": _tr("ui.jump_to_bottom"),
+		"size": 36,
+		"font_size": 17,
+		"hover": "none",
+		"bg_color": Color(0.12, 0.12, 0.14, 0.82),
+		"hover_bg_color": Color(0.17, 0.18, 0.22, 0.95),
+		"border_color": Color(0.42, 0.52, 0.68, 0.35),
+		"hover_border_color": Color(0.45, 0.56, 0.75, 0.6),
+		"corner_radius": 18,
+		"shadow_size": 6,
+		"shadow_color": Color(0, 0, 0, 0.25),
+		"font_color": Color(0.82, 0.85, 0.92, 0.92),
+		"hover_font_color": Color(0.96, 0.97, 0.99, 1.0),
+		"margin_lr": 0,
+		"margin_tb": 0,
+	})
 	_jump_button.name = "JumpToBottomButton"
-	_jump_button.text = "↓"
-	_jump_button.tooltip_text = _tr("ui.jump_to_bottom")
-	_jump_button.flat = true
-	_jump_button.focus_mode = Control.FOCUS_NONE
-	_jump_button.custom_minimum_size = Vector2(36, 36)
-	_jump_button.add_theme_font_size_override("font_size", 17)
-	_jump_button.add_theme_color_override("font_color", Color(0.82, 0.85, 0.92, 0.92))
-	_jump_button.add_theme_color_override("font_hover_color", Color(0.96, 0.97, 0.99, 1.0))
-	var rest := StyleBoxFlat.new()
-	rest.bg_color = Color(0.12, 0.12, 0.14, 0.82)
-	rest.border_color = Color(0.42, 0.52, 0.68, 0.35)
-	rest.set_border_width_all(1)
-	rest.set_corner_radius_all(18)
-	rest.shadow_size = 6
-	rest.shadow_color = Color(0, 0, 0, 0.25)
-	_jump_button.add_theme_stylebox_override("normal", rest)
-	var hover := rest.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.17, 0.18, 0.22, 0.95)
-	hover.border_color = Color(0.45, 0.56, 0.75, 0.6)
-	_jump_button.add_theme_stylebox_override("hover", hover)
-	_jump_button.add_theme_stylebox_override("pressed", hover)
 	_jump_button.pressed.connect(_on_jump_to_bottom_pressed)
 	_jump_button.visible = false
 	_jump_button.z_index = 90
@@ -2356,15 +2349,14 @@ func _refresh_attachments_ui() -> void:
 
 func _make_attachment_chip(item: Dictionary, index: int) -> PanelContainer:
 	var panel := PanelContainer.new()
-	var chip_style := StyleBoxFlat.new()
-	chip_style.bg_color = Color(0.11, 0.13, 0.17, 1.0)
-	chip_style.border_color = Color(0.28, 0.32, 0.42, 1.0)
-	chip_style.set_border_width_all(1)
-	chip_style.set_corner_radius_all(8)
-	chip_style.content_margin_left = 6
-	chip_style.content_margin_right = 6
-	chip_style.content_margin_top = 6
-	chip_style.content_margin_bottom = 6
+	# The shared chip surface (ui_widgets.gd) so every chip reads the same.
+	var chip_style: StyleBoxFlat = _get_widgets().chip_style({
+		"bg_color": Color(0.11, 0.13, 0.17, 1.0),
+		"border_color": Color(0.28, 0.32, 0.42, 1.0),
+		"border_width": 1,
+		"corner_radius": 8,
+		"margin": 6,
+	})
 	panel.add_theme_stylebox_override("panel", chip_style)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -5531,6 +5523,8 @@ func _apply_theme() -> void:
 	if _styles == null:
 		_styles = preload("res://scripts/bubble_styles.gd").new()
 		_styles.setup(config_manager, theme_manager, Callable(self, "_tr"))
+	# Keep the standardized widget factory's theme reference in step (idempotent).
+	_get_widgets().setup(theme_manager)
 	_pal = theme_manager.palette()
 	COLOR_USER_ACCENT = theme_manager.col("user_accent", COLOR_USER_ACCENT)
 	COLOR_ASSISTANT_ACCENT = theme_manager.col("assistant_accent", COLOR_ASSISTANT_ACCENT)
@@ -5588,6 +5582,15 @@ func _pal_col(key: String, fallback: Color) -> Color:
 	if theme_manager == null:
 		return fallback
 	return theme_manager.col(key, fallback)
+
+## Lazy accessor for the standardized widget factory (ui_widgets.gd). Created on
+## first use, so button setup never depends on _apply_theme() having run; the
+## theme reference is re-synced on every _apply_theme().
+func _get_widgets() -> RefCounted:
+	if _widgets == null:
+		_widgets = preload("res://scripts/ui_widgets.gd").new()
+		_widgets.setup(theme_manager)
+	return _widgets
 
 func initialize_ui() -> void:
 	# Rich-text panes size to their content: fit_content makes the minimum
@@ -5755,18 +5758,23 @@ func _setup_voice_ui() -> void:
 	_voice_spectrum.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_voice_spectrum.visible = false
 	composer_icons.add_child(_voice_spectrum)
-	# --- speech icon (one-shot) + talk toggle (right) ---
-	_voice_speech_button = Button.new()
-	_voice_speech_button.text = "🎙"
-	_voice_speech_button.tooltip_text = _tr("ui.voice_speech_tooltip")
-	_style_voice_icon_button(_voice_speech_button)
+	# --- speech icon (one-shot) + talk toggle (right) --- built by the shared
+	# icon-button factory so every icon shares one hover / press / selected look.
+	_voice_speech_button = _get_widgets().icon_button({
+		"text": "🎙",
+		"tooltip": _tr("ui.voice_speech_tooltip"),
+		"size": 44,
+		"font_size": 18,
+	})
 	_voice_speech_button.pressed.connect(_on_voice_speech_pressed)
 	composer_icons.add_child(_voice_speech_button)
-	_voice_talk_button = Button.new()
-	_voice_talk_button.text = "🗣"
-	_voice_talk_button.toggle_mode = true
-	_voice_talk_button.tooltip_text = _tr("ui.voice_talk_tooltip")
-	_style_voice_icon_button(_voice_talk_button)
+	_voice_talk_button = _get_widgets().icon_button({
+		"text": "🗣",
+		"tooltip": _tr("ui.voice_talk_tooltip"),
+		"size": 44,
+		"font_size": 18,
+		"toggle": true,
+	})
 	_voice_talk_button.toggled.connect(_on_voice_talk_toggled)
 	composer_icons.add_child(_voice_talk_button)
 	# A flexible spacer keeps the talk toggle hard-right in every state.
@@ -5785,14 +5793,6 @@ func _setup_voice_ui() -> void:
 	_voice_avatar_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_voice_avatar_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_voice_avatar_host)
-
-func _style_voice_icon_button(button: Button) -> void:
-	button.flat = true
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(44, 44)
-	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.add_theme_font_size_override("font_size", 18)
-	_apply_hover_fade(button)
 
 ## Push every voice setting into the live pipeline: the STT door (explicit
 ## endpoint wins, else the active provider's), the VAD thresholds, the wake

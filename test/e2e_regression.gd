@@ -212,9 +212,18 @@ func _test_busy_pole_shows_and_hides() -> void:
 		"busy pole sits inside the prompt field")
 	var img_btn = _ui.get("attach_image_button")
 	if img_btn != null:
+		# Guard the DOCK, not a bounding-box coincidence: the icon must be a child
+		# of the prompt field, hugging its right edge and vertically centred. (The
+		# old "icon centre lies inside the field" check was flaky — a headless pane
+		# can be squeezed narrower than the 44px icon by the viewer, which has
+		# nothing to do with the dock itself.)
+		_check(img_btn.get_parent() == prompt, "attach icon is docked inside the prompt field")
 		var img_rect: Rect2 = img_btn.get_global_rect()
-		_check(prompt_rect.has_point(img_rect.position + img_rect.size / 2.0),
-			"attach icons sit inside the prompt field")
+		_check(absf(img_rect.end.x - (prompt_rect.end.x - 8.0)) < 1.5,
+			"attach icon hugs the prompt's right edge")
+		_check(absf((img_rect.position.y + img_rect.size.y / 2.0)
+			- (prompt_rect.position.y + prompt_rect.size.y / 2.0)) < 1.5,
+			"attach icon is vertically centred in the prompt")
 
 ## The @ / autocomplete popup must float above the composer (reparented to the
 ## scene root) so showing it never reflows the composer or the message list.

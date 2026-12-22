@@ -10,7 +10,7 @@ extends Node
 #   godot --path . res://test/ui_harness.tscn
 #
 # Environment:
-#   JO_LOAD=<res://…json | latest>   Load a history file (and show the about pane)
+#   JO_LOAD=<session-id | latest>   Activate a conversation (and show the about pane)
 #                                    before shooting. "latest" picks the most recent.
 #   JO_TAB=<gallery|models|jukebox|links|actions|markdown>
 #                                    Select an artefact tab before shooting.
@@ -52,12 +52,11 @@ func _setup_load_automation(ui: Node) -> void:
 		return
 	var load_timer := get_tree().create_timer(1.5)
 	load_timer.timeout.connect(func() -> void:
-		var path := load_target
-		if path == "latest":
-			path = String(ui.call("_latest_history_file"))
-		if path.is_empty():
-			return
-		ui.call("_load_history_file", path)
+		if load_target == "latest":
+			ui.call("_activate_latest_conversation")
+		else:
+			# Treat JO_LOAD as a session id and activate that conversation.
+			ui.call("_activate_session", load_target)
 		ui.call("_select_tab", "markdown")
 	)
 

@@ -795,7 +795,6 @@ func _delete_message(panel: Control, log_id: String) -> void:
 				_conversation_log.remove_at(i)
 				break
 	_update_empty_state_hint()
-	call_deferred("_persist_working_agent_history")
 
 func _set_message_feedback(log_id: String, feedback: String) -> void:
 	if log_id.is_empty():
@@ -808,7 +807,6 @@ func _set_message_feedback(log_id: String, feedback: String) -> void:
 			meta["feedback"] = feedback
 			item["meta"] = meta
 			break
-	call_deferred("_persist_working_agent_history")
 
 func _make_retry_button(payload: Dictionary) -> Button:
 	var button := Button.new()
@@ -2358,108 +2356,6 @@ func _history_store_dir() -> String:
 		home_name = "jo"
 	return AppPaths.history_dir().path_join(home_name)
 
-func _history_dir() -> String:
-	if config_manager != null:
-		# The config's relative folder reference wins (resolved against .jo).
-		var folders: Variant = config_manager.get_setting("folders", {})
-		if folders is Dictionary:
-			var ref := String(folders.get("history", "")).strip_edges()
-			if not ref.is_empty():
-				return config_manager.resolve_folder(ref)
-		var explicit := String(config_manager.get_setting("history_dir", "")).strip_edges()
-		if not explicit.is_empty():
-			return config_manager.resolve_folder(explicit)
-	return AppPaths.history_dir()
-
-func _ensure_history_dir() -> void:
-	DirAccess.make_dir_recursive_absolute(_history_dir())
-
-func _history_stamp() -> String:
-	return str(int(Time.get_unix_time_from_system()))
-
-func _make_history_id() -> String:
-	return "sess_%d_%d" % [Time.get_unix_time_from_system(), randi() % 100000]
-
-func _latest_history_file() -> String:
-	_ensure_history_dir()
-	var dir := DirAccess.open(_history_dir())
-	if dir == null:
-		return ""
-	var latest: String = ""
-	var latest_mtime: int = -1
-	dir.list_dir_begin()
-	var entry := dir.get_next()
-	while entry != "":
-		if not dir.current_is_dir() and entry.ends_with(".json"):
-			var path: String = _history_dir() + "/" + entry
-			var mtime := int(FileAccess.get_modified_time(path))
-			if mtime > latest_mtime:
-				latest_mtime = mtime
-				latest = path
-		entry = dir.get_next()
-	dir.list_dir_end()
-	return latest
-
-func _start_new_history_file() -> String:
-	_ensure_history_dir()
-	var path: String = _history_dir() + "/chat_%s.json" % _history_stamp()
-	return path
-
-func _messages_from_history_file(path: String) -> Array:
-	if not FileAccess.file_exists(path):
-		return []
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return []
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if parsed is Dictionary:
-		var messages: Variant = parsed.get("messages", [])
-		if messages is Array:
-			return messages
-	return []
-
-func _load_history_file(path: String) -> void:
-	if chat_history == null:
-		return
-	chat_history.clear_active_session()
-	for message in _messages_from_history_file(path):
-		if message is Dictionary:
-			chat_history.add_message(
-				String(message.get("role", "assistant")),
-				String(message.get("content", "")),
-				bool(message.get("is_error", false))
-			)
-	_restore_chat_from_history()
-	_refresh_history_ui()
-
-func _persist_working_agent_history() -> void:
-	if chat_history == null or _working_agent_path.is_empty():
-		return
-	# The working agent (tmp/jo.json) keeps its own history copy.
-	var data: Dictionary = {}
-	if FileAccess.file_exists(_working_agent_path):
-		var f := FileAccess.open(_working_agent_path, FileAccess.READ)
-		if f != null:
-			var parsed: Variant = JSON.parse_string(f.get_as_text())
-			f.close()
-			if parsed is Dictionary:
-				data = parsed
-	data["history"] = chat_history.get_active_messages()
-	var out := FileAccess.open(_working_agent_path, FileAccess.WRITE)
-	if out != null:
-		out.store_string(JSON.stringify(data, "\t"))
-		out.close()
-
-func _maybe_generate_history_summary(_session_id: String) -> void:
-	pass
-
-func _generate_history_summary(_session_id: String) -> void:
-	pass
-
-func _write_history_meta(_meta: Dictionary) -> void:
-	pass
-
 func _update_history_title_ui() -> void:
 	if chat_history == null:
 		return
@@ -2794,6 +2690,23 @@ func _is_same_day(timestamp: int, reference_timestamp: int) -> bool:
 	var a: Dictionary = Time.get_datetime_dict_from_unix_time(timestamp)
 	var b: Dictionary = Time.get_datetime_dict_from_unix_time(reference_timestamp)
 	return int(a.get("year", 0)) == int(b.get("year", 0)) and int(a.get("month", 0)) == int(b.get("month", 0)) and int(a.get("day", 0)) == int(b.get("day", 0))
+
+## Activate the most recently updated (non-archived) conversation. The JO_LOAD
+## test hook uses this to bring up the newest chat without knowing its id.
+func _activate_latest_conversation() -> void:
+	if chat_history == null:
+		return
+	var newest_id := ""
+	var newest_at := -1
+	for session in chat_history.sessions:
+		if session is Dictionary and bool(session.get("archived", false)):
+			continue
+		var at := int(session.get("updated_at", 0))
+		if at > newest_at:
+			newest_at = at
+			newest_id = String(session.get("id", ""))
+	if not newest_id.is_empty():
+		_activate_session(newest_id)
 
 func _activate_session(session_id: String) -> void:
 	if chat_history.set_active_session(session_id):

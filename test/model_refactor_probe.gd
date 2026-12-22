@@ -28,6 +28,7 @@ func _init() -> void:
 	_test_module_surfaces()
 	_test_pure_statics()
 	_test_wiring_and_policy_path()
+	_test_prompt_interpolation()
 	print("== model refactor probe: %d checks, %d failures ==" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -140,3 +141,15 @@ func _test_wiring_and_policy_path() -> void:
 	_check(not h.is_busy(), "cancel settles cleanly with an empty queue")
 	root.remove_child(owner_node)
 	owner_node.free()
+
+## The attachments layer must run ${context.*} interpolation: an @skill mention
+## embeds a raw skill body into attached_context, and a ${context.*} placeholder
+## in it must never reach the backend unresolved. An unknown ${...} (not a
+## context key) is left untouched, so attached file text is never mangled.
+func _test_prompt_interpolation() -> void:
+	var prompts := ModelPrompts.new()
+	var built: Dictionary = prompts.build_system_prompt_layers(
+		"hi", {"attached_context": "Tag: ${context.name} ${context.not_a_key}"}, false)
+	var sys: String = String(built.get("system_prompt", ""))
+	_check(not sys.contains("${context.name}"), "attached_context: known ${context.*} interpolated, never raw")
+	_check(sys.contains("${context.not_a_key}"), "attached_context: unknown ${...} left untouched")

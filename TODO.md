@@ -37,9 +37,11 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
 - [ ] '@' mentions: artifacts only for now — anything that is an image, audio
       file, model, or bookmark. Strip the other mention types they used to
       support; those features get rebuilt from ground up later.
-- [ ] Skills interpolation: EVERY access of a skill (especially prompts) must
-      go through the canonical SkillsManager interpolation, so a raw `${...}`
-      can never reach a message bubble or the backend. Audit + fix.
+- [x] Skills interpolation: audited every skill path. Active-skill content, the
+      catalog, about/greetings and the summary context all interpolate; the one
+      gap was the @skill mention (raw body → attached_context → system prompt).
+      model_prompts now interpolates attached_context (unknown ${...} left
+      untouched) + a probe check. Raw `${...}` can't reach a bubble/backend.
 - [x] Artefact tabs with nothing to display stay hidden — `_refresh_viewer_tabs`
       hides every tab whose `_has_tab_data` is false (About/markdown stays);
       covered by the skill-conditional-tabs e2e (a skill that declares no models

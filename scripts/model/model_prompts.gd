@@ -39,8 +39,13 @@ func build_system_prompt(user_prompt: String, options: Dictionary, agent_mode: b
 func build_system_prompt_layers(user_prompt: String, options: Dictionary, agent_mode: bool) -> Dictionary:
 	var layers: PackedStringArray = []
 	var sections: PackedStringArray = []
+	# One canonical variable table drives every ${context.*} substitution below.
+	var vars := ContextVars.build(
+		config_manager,
+		String(skills_manager.get_active_skill_content()) if skills_manager != null else "",
+		skills_manager.get_active_skill_front() if skills_manager != null else {}
+	)
 	if skills_manager:
-		var vars := ContextVars.build(config_manager, String(skills_manager.get_active_skill_content()) if skills_manager != null else "", skills_manager.get_active_skill_front() if skills_manager != null else {})
 		var catalog_text: String = ContextVars.interpolate(String(skills_manager.get_skills_catalog_prompt()), vars)
 		if not catalog_text.is_empty():
 			layers.append("skills")
@@ -57,7 +62,9 @@ func build_system_prompt_layers(user_prompt: String, options: Dictionary, agent_
 	var attached_context: String = String(options.get("attached_context", ""))
 	if not attached_context.is_empty():
 		layers.append("attachments")
-		sections.append(attached_context)
+		# @skill mentions embed raw skill bodies here — interpolate them so a
+		# ${context.*} placeholder can never reach the backend unresolved.
+		sections.append(ContextVars.interpolate(attached_context, vars))
 	if project_context:
 			layers.append("context")
 			# context_depth can arrive as int/float (message-window count) or a

@@ -3947,9 +3947,7 @@ func _on_gallery_thumb_input(event: InputEvent, thumb: Control, path: String) ->
 				var stt := _thumb_touch.get(id, {})
 				_thumb_touch.erase(id)
 				if not stt.is_empty() and float(stt["moved"]) < 14.0:
-					var full := _load_res(path)
-					if full is Texture2D:
-						_open_image_lightbox(full, thumb.get_global_rect())
+					_open_gallery_image(path, thumb)
 		return
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
@@ -3960,9 +3958,7 @@ func _on_gallery_thumb_input(event: InputEvent, thumb: Control, path: String) ->
 			_thumb_touch.erase(id)
 			if not stt.is_empty() and float(stt["moved"]) < 14.0:
 				# The lightbox shows the full-resolution image, not the thumbnail.
-				var full := _load_res(path)
-				if full is Texture2D:
-					_open_image_lightbox(full, thumb.get_global_rect())
+				_open_gallery_image(path, thumb)
 	elif event is InputEventScreenDrag:
 		var stt: Dictionary = _thumb_touch.get(id, {})
 		if stt.is_empty():
@@ -5366,6 +5362,18 @@ func _open_image_lightbox(tex: Texture2D, source_rect: Rect2 = Rect2()) -> void:
 func _on_lightbox_closed() -> void:
 	# The lightbox is gone — the gallery may animate again if it is showing.
 	_restart_gallery_mode_timer()
+
+## Open the lightbox on a gallery image: the full-resolution original when it
+## loads, falling back to the cached thumbnail so a file that won't decode
+## (cloud placeholder, odd format, …) still opens full-screen instead of
+## silently doing nothing.
+func _open_gallery_image(path: String, thumb: Control) -> void:
+	var full := _load_res(path)
+	if not (full is Texture2D):
+		push_warning("JO: gallery image failed to load at full size, using thumbnail: %s" % path)
+		full = _load_gallery_thumb(path)
+	if full is Texture2D:
+		_open_image_lightbox(full, thumb.get_global_rect())
 
 # --- theme / locale / misc ---------------------------------------------------
 

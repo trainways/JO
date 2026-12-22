@@ -374,6 +374,7 @@ func _apply_composer_styles() -> void:
 	autocomplete_panel.visible = false
 	_make_autocomplete_floating()
 	_make_composer_action_bar_floating()
+	_make_composer_overlays_floating()
 	_update_history_popup_styles()
 
 # Errors live in the composer strip (replacing the action icons / pole),
@@ -388,11 +389,13 @@ func _show_composer_error(code: String) -> void:
 		error_label.text = text
 	if error_strip != null:
 		error_strip.visible = true
+	call_deferred("_position_composer_trays")
 	_update_action_bar_state()
 
 func _hide_composer_error() -> void:
 	if error_strip != null:
 		error_strip.visible = false
+	call_deferred("_position_composer_trays")
 	_update_action_bar_state()
 
 func _focus_composer() -> void:
@@ -499,6 +502,7 @@ func _on_dock_resized() -> void:
 	prompt_text_edit.custom_minimum_size.y = 56 if compact else 64
 	_update_autocomplete_height()
 	_position_autocomplete()
+	call_deferred("_position_composer_trays")
 
 func _update_autocomplete_height() -> void:
 	if not autocomplete_panel.visible:
@@ -532,6 +536,46 @@ func _position_autocomplete() -> void:
 		composer_rect.position.x,
 		composer_rect.position.y - panel_h - 6.0
 	)
+
+## The attachment tray + error strip float above the composer too (reparented to
+## the scene root), stacked over one another and over the autocomplete — so none
+## of them ever grows the composer or reflows the panes.
+func _make_composer_overlays_floating() -> void:
+	for panel in [attachments_panel, error_strip]:
+		if panel == null:
+			continue
+		panel.reparent(self)
+		panel.z_index = 98
+
+## Stack the visible trays (attachments, then error) directly above the composer,
+## skipping the autocomplete's slot when the popup is up. Heights are measured
+## from content (chips / wrapped error text), so callers invoke this deferred —
+## after the frame's layout has settled.
+func _position_composer_trays() -> void:
+	if composer_panel == null:
+		return
+	var composer_rect := composer_panel.get_global_rect()
+	if composer_rect.size == Vector2.ZERO:
+		return
+	var gap := 6.0
+	var bottom := composer_rect.position.y - gap
+	if autocomplete_panel != null and autocomplete_panel.visible:
+		var max_h: float = mini(float(AUTOCOMPLETE_MAX_HEIGHT), maxf(size.y * 0.28, 72.0))
+		bottom -= (max_h + 12.0) + gap
+	if attachments_panel != null and attachments_panel.visible:
+		var ah := _tray_height(attachments_panel, 64.0)
+		attachments_panel.size = Vector2(composer_rect.size.x, ah)
+		attachments_panel.global_position = Vector2(composer_rect.position.x, bottom - ah)
+		bottom -= ah + gap
+	if error_strip != null and error_strip.visible:
+		var eh := _tray_height(error_strip, 44.0)
+		error_strip.size = Vector2(composer_rect.size.x, eh)
+		error_strip.global_position = Vector2(composer_rect.position.x, bottom - eh)
+		bottom -= eh + gap
+
+func _tray_height(panel: Control, fallback: float) -> float:
+	var h := panel.get_combined_minimum_size().y
+	return h if h > 1.0 else fallback
 
 ## The attach icons + busy pole live INSIDE the prompt field — the icons docked
 ## to its right edge, the pole a thin bar along its bottom — so the textarea
@@ -2102,6 +2146,7 @@ func _render_autocomplete_items() -> void:
 	autocomplete_panel.visible = true
 	_update_autocomplete_height()
 	_position_autocomplete()
+	call_deferred("_position_composer_trays")
 
 func _highlight_autocomplete_selection() -> void:
 	for index in _autocomplete_buttons.size():
@@ -2142,6 +2187,7 @@ func _hide_autocomplete() -> void:
 	_autocomplete_buttons.clear()
 	_autocomplete_trigger = {}
 	_autocomplete_selected = 0
+	call_deferred("_position_composer_trays")
 
 func _category_label(category: String) -> String:
 	var key: String = "ac.cat.%s" % category
@@ -2217,13 +2263,14 @@ func _refresh_attachments_ui() -> void:
 		child.queue_free()
 	if _pending_attachments.is_empty():
 		attachments_panel.visible = false
-		return
-	attachments_panel.visible = true
-	for index in _pending_attachments.size():
-		var item: Dictionary = _pending_attachments[index]
-		if not item is Dictionary:
-			continue
-		attachments_vbox.add_child(_make_attachment_chip(item, index))
+	else:
+		attachments_panel.visible = true
+		for index in _pending_attachments.size():
+			var item: Dictionary = _pending_attachments[index]
+			if not item is Dictionary:
+				continue
+			attachments_vbox.add_child(_make_attachment_chip(item, index))
+	call_deferred("_position_composer_trays")
 
 func _make_attachment_chip(item: Dictionary, index: int) -> PanelContainer:
 	var panel := PanelContainer.new()

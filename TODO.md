@@ -12,9 +12,11 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
       to show the action bar. The busy pole takes up space INSIDE the text
       input area too (thin glow bar along its bottom edge; it is now the only
       busy cue — the old "Thinking…" strip is gone).
-- [ ] The composer height must stay consistent — never grow needlessly. Anything
+- [x] The composer height must stay consistent — never grow needlessly. Anything
       that appears/disappears (autocomplete, attachments, busy pole, status)
-      must overlay or reserve space, never push the layout.
+      must overlay or reserve space, never push the layout. The attachment tray
+      + error strip now float above the composer (scene-root overlays stacked
+      over the autocomplete), so showing them never grows the composer (e2e).
 - [x] '@' mentions and '/' commands use the SAME mechanism: a floating popup
       (reparented to the scene root, z-index above the panes) that overlays the
       composer. Verified it never shifts the composer/message layout (e2e check).

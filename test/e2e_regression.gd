@@ -42,6 +42,7 @@ func _ready() -> void:
 	await _test_busy_pole_shows_and_hides()
 	await _test_autocomplete_floats()
 	await _test_jump_to_bottom()
+	await _test_composer_trays_float()
 	print("== JO e2e regression suite: %d checks, %d failures ==" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -266,3 +267,42 @@ func _test_jump_to_bottom() -> void:
 	var at_bottom: bool = bool(_ui.call("_is_scrolled_to_bottom"))
 	_check(bool(btn.visible) == (not at_bottom),
 		"jump-to-bottom visibility tracks scroll position (at_bottom=%s)" % at_bottom)
+
+## The attachment tray + error strip float above the composer (scene-root
+## overlays stacked over the autocomplete) so showing them never grows the
+## composer or reflows the panes — the composer height stays fixed.
+func _test_composer_trays_float() -> void:
+	var composer = _ui.get("composer_panel")
+	var att = _ui.get("attachments_panel")
+	var es = _ui.get("error_strip")
+	_check(att != null and att.get_parent() == _ui, "attachment tray floats on the scene root")
+	_check(es != null and es.get_parent() == _ui, "error strip floats on the scene root")
+	if composer == null or att == null or es == null:
+		return
+
+	# --- attachment tray: a chip shows, the composer does not move ---
+	var before: Rect2 = composer.get_global_rect()
+	var pending = _ui.get("_pending_attachments")
+	pending.append({"kind": "file", "name": "e2e.txt", "path": "res://e2e.txt"})
+	_ui.call("_refresh_attachments_ui")
+	await _advance(3)
+	_check(bool(att.visible), "attachment tray shows with a chip")
+	_check(composer.get_global_rect() == before, "showing attachments does not shift the composer")
+	var att_rect: Rect2 = att.get_global_rect()
+	_check(att_rect.end.y <= before.position.y + 1.0,
+		"attachment tray floats above the composer (bottom %.0f <= top %.0f)" % [att_rect.end.y, before.position.y])
+	pending.clear()
+	_ui.call("_refresh_attachments_ui")
+	await _advance(2)
+
+	# --- error strip: shows above the composer, composer does not move ---
+	var before2: Rect2 = composer.get_global_rect()
+	_ui.call("_show_composer_error", "e2e_test_code")
+	await _advance(3)
+	_check(bool(es.visible), "error strip shows")
+	_check(composer.get_global_rect() == before2, "showing the error strip does not shift the composer")
+	var es_rect: Rect2 = es.get_global_rect()
+	_check(es_rect.end.y <= before2.position.y + 1.0,
+		"error strip floats above the composer (bottom %.0f <= top %.0f)" % [es_rect.end.y, before2.position.y])
+	_ui.call("_hide_composer_error")
+	await _advance(2)

@@ -5713,11 +5713,12 @@ func _setup_voice_ui() -> void:
 	_voice_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_voice_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	composer_icons.add_child(_voice_spacer)
-	# Order: [attach…, speech, spacer(expand), spectrum(expand,hidden), talk, busy(hidden)]
-	composer_icons.move_child(_voice_speech_button, 2)
-	composer_icons.move_child(_voice_spacer, 3)
-	composer_icons.move_child(_voice_spectrum, 4)
-	composer_icons.move_child(_voice_talk_button, 5)
+	# The attach icons and busy pole now live inside the prompt field, so this
+	# row is voice-only: [speech, spacer(expand), spectrum(expand,hidden), talk].
+	composer_icons.move_child(_voice_speech_button, 0)
+	composer_icons.move_child(_voice_spacer, 1)
+	composer_icons.move_child(_voice_spectrum, 2)
+	composer_icons.move_child(_voice_talk_button, 3)
 	# --- avatar host: a full-rect, click-through overlay over the app ---
 	_voice_avatar_host = Control.new()
 	_voice_avatar_host.mouse_filter = Control.MOUSE_FILTER_IGNORE

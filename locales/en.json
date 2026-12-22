@@ -13,6 +13,7 @@
  "ui.new_AI_tooltip": "New AI (Ctrl+N)\n[Alt] Replace AI",
  "ui.history_tooltip": "AI history",
  "ui.more_tooltip": "More options",
+ "ui.jump_to_bottom": "Jump to bottom",
  "ui.history_search_placeholder": "Search AIs...",
  "ui.history_today": "Today",
  "ui.history_older": "Older",

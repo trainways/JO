@@ -41,6 +41,7 @@ func _ready() -> void:
 	_test_error_strip_dismiss()
 	await _test_busy_pole_shows_and_hides()
 	await _test_autocomplete_floats()
+	await _test_jump_to_bottom()
 	print("== JO e2e regression suite: %d checks, %d failures ==" % [_checks, _failures])
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -241,3 +242,18 @@ func _test_autocomplete_floats() -> void:
 	_check(ac_rect.end.y <= before_rect.position.y + 1.0,
 		"autocomplete floats above the composer (bottom %.0f <= composer top %.0f)" % [ac_rect.end.y, before_rect.position.y])
 	_ui.call("_hide_autocomplete")
+
+## The floating jump-to-bottom button lives on the scene root (never inside a
+## layout, so it cannot reflow the panes) and its visibility tracks the scroll
+## position: hidden at the bottom, shown once the chat is scrolled up.
+func _test_jump_to_bottom() -> void:
+	var btn = _ui.get("_jump_button")
+	_check(btn != null, "jump-to-bottom button created")
+	if btn == null:
+		return
+	_check(btn.get_parent() == _ui, "jump-to-bottom floats on the scene root")
+	_ui.call("_update_jump_button")
+	await _advance(3)
+	var at_bottom: bool = bool(_ui.call("_is_scrolled_to_bottom"))
+	_check(bool(btn.visible) == (not at_bottom),
+		"jump-to-bottom visibility tracks scroll position (at_bottom=%s)" % at_bottom)

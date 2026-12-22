@@ -129,6 +129,7 @@ var _scroll_retry_count: int = 0
 var _scroll_retry_timer: Timer = null
 var _follow_chat_scroll: bool = true
 var _scroll_programmatic: bool = false
+var _jump_button: Button = null
 var _current_agent_log_text: String = ""
 var _active_copy_source: String = ""
 var _active_role_row: HBoxContainer = null
@@ -452,6 +453,8 @@ func _setup_conversation_scroll() -> void:
 		_scroll_retry_timer.timeout.connect(_on_scroll_retry_tick)
 		add_child(_scroll_retry_timer)
 	call_deferred("_update_chat_anchor")
+	_setup_jump_to_bottom()
+	call_deferred("_update_jump_button")
 
 # Bottom-anchor: when the messages are shorter than the scroll pane, the
 # TopSpacer fills the gap so the chat sticks to the bottom (like a real chat);
@@ -499,6 +502,7 @@ func _apply_chat_anchor() -> void:
 	else:
 		spacer.visible = false
 		spacer.custom_minimum_size.y = 0.0
+	_update_jump_button()
 
 func _on_dock_resized() -> void:
 	var compact: bool = size.x < 360
@@ -1759,6 +1763,7 @@ func _on_conversation_scroll_changed(_value: float) -> void:
 	if _scroll_programmatic:
 		return
 	_follow_chat_scroll = _is_scrolled_to_bottom()
+	_update_jump_button()
 
 func _on_messages_container_resized() -> void:
 	var cw := messages_container.size.x
@@ -1805,6 +1810,62 @@ func _apply_scroll_position() -> void:
 		conversation_scroll.scroll_vertical = int(scroll_bar.max_value)
 	_scroll_programmatic = false
 	_follow_chat_scroll = _is_scrolled_to_bottom()
+	_update_jump_button()
+
+## Floating "jump to bottom" button — an overlay pinned to the bottom-right of
+## the conversation pane, shown only while the chat is scrolled up. It lives on
+## the scene root (never inside a layout), so it cannot reflow the panes.
+func _setup_jump_to_bottom() -> void:
+	if _jump_button != null:
+		return
+	_jump_button = Button.new()
+	_jump_button.name = "JumpToBottomButton"
+	_jump_button.text = "↓"
+	_jump_button.tooltip_text = _tr("ui.jump_to_bottom")
+	_jump_button.flat = true
+	_jump_button.focus_mode = Control.FOCUS_NONE
+	_jump_button.custom_minimum_size = Vector2(36, 36)
+	_jump_button.add_theme_font_size_override("font_size", 17)
+	_jump_button.add_theme_color_override("font_color", Color(0.82, 0.85, 0.92, 0.92))
+	_jump_button.add_theme_color_override("font_hover_color", Color(0.96, 0.97, 0.99, 1.0))
+	var rest := StyleBoxFlat.new()
+	rest.bg_color = Color(0.12, 0.12, 0.14, 0.82)
+	rest.border_color = Color(0.42, 0.52, 0.68, 0.35)
+	rest.set_border_width_all(1)
+	rest.set_corner_radius_all(18)
+	rest.shadow_size = 6
+	rest.shadow_color = Color(0, 0, 0, 0.25)
+	_jump_button.add_theme_stylebox_override("normal", rest)
+	var hover := rest.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.17, 0.18, 0.22, 0.95)
+	hover.border_color = Color(0.45, 0.56, 0.75, 0.6)
+	_jump_button.add_theme_stylebox_override("hover", hover)
+	_jump_button.add_theme_stylebox_override("pressed", hover)
+	_jump_button.pressed.connect(_on_jump_to_bottom_pressed)
+	_jump_button.visible = false
+	_jump_button.z_index = 90
+	add_child(_jump_button)
+
+func _position_jump_button() -> void:
+	if _jump_button == null or conversation_scroll == null:
+		return
+	var area := conversation_scroll.get_global_rect()
+	if area.size == Vector2.ZERO:
+		return
+	var s := _jump_button.custom_minimum_size
+	_jump_button.global_position = Vector2(
+		area.end.x - s.x - 18.0,
+		area.end.y - s.y - 18.0
+	)
+
+func _update_jump_button() -> void:
+	if _jump_button == null:
+		return
+	_position_jump_button()
+	_jump_button.visible = conversation_scroll != null and not _is_scrolled_to_bottom()
+
+func _on_jump_to_bottom_pressed() -> void:
+	_scroll_to_bottom(true)
 
 func _apply_message_spacing() -> void:
 	var line_sep := _line_separation_px()

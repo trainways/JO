@@ -7,18 +7,20 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
       corner — transparent background, no layout impact.
 - [x] Route every status / hint / error message into the composer's placeholder
       text (the bottom-left messages die; the placeholder is the message area).
-- [ ] Move the composer action icons inside the text area, right-hand side.
+- [x] Move the composer action icons inside the text area, right-hand side.
       They disappear once typing starts — compact, and the textarea is reused
       to show the action bar. The busy pole takes up space INSIDE the text
-      input area too.
+      input area too (thin glow bar along its bottom edge; it is now the only
+      busy cue — the old "Thinking…" strip is gone).
 - [ ] The composer height must stay consistent — never grow needlessly. Anything
       that appears/disappears (autocomplete, attachments, busy pole, status)
       must overlay or reserve space, never push the layout.
 - [x] '@' mentions and '/' commands use the SAME mechanism: a floating popup
       (reparented to the scene root, z-index above the panes) that overlays the
       composer. Verified it never shifts the composer/message layout (e2e check).
-- [ ] Add a floating "jump to bottom" button — bottom-right, overlay, visible
-      only when the conversation is scrolled up. Not part of the layout.
+- [x] Add a floating "jump to bottom" button — bottom-right, overlay, visible
+      only when the conversation is scrolled up. Not part of the layout (it
+      floats on the scene root, so it can never reflow the panes).
 
 ## Features
 - [x] **History consolidation**: `.jo/history/jo/` is now the single canonical

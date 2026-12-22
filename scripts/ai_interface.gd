@@ -7,7 +7,6 @@ extends Control
 # by _apply_theme() (see theme_manager.gd).
 var COLOR_USER_ACCENT := Color(0.42, 0.62, 1.0, 1.0)
 var COLOR_ASSISTANT_ACCENT := Color(0.62, 0.56, 0.95, 1.0)
-var COLOR_STATUS_ACCENT := Color(0.45, 0.78, 0.95, 1.0)
 var COLOR_ERROR_ACCENT := Color(0.95, 0.42, 0.42, 1.0)
 var COLOR_MUTED_TEXT := Color(0.62, 0.64, 0.7, 1.0)
 var COLOR_BODY_TEXT := Color(0.9, 0.91, 0.94, 1.0)
@@ -93,16 +92,6 @@ var _widgets: RefCounted = null
 
 var _active_assistant_panel: PanelContainer = null
 var _last_error_code: String = ""
-# The busy strip is a singleton: built once, reused for every message. (Per
-# message rebuilds leaked orphan strips into the composer slot — the old
-# "three thinking panels" pile-up that buried errors underneath.)
-var _active_status_panel: PanelContainer = null
-var _active_status_title: Label = null
-var _active_status_stylebox: StyleBoxFlat = null
-# KITT-style busy cue: an accent glow sweeping a dim track while in flight.
-var _kitt_glow: ColorRect = null
-var _kitt_tween: Tween = null
-var _kitt_sweep_max := 46.0
 var _active_content_body: VBoxContainer = null
 var _autocomplete_trigger: Dictionary = {}
 var _autocomplete_items: Array = []
@@ -682,31 +671,6 @@ func _style_option_popup(popup: PopupMenu) -> void:
 func _style_header_icon_button(button: Button) -> void:
 	_styles.style_header_icon_button(button)
 
-const KITT_TRACK_W := 64.0
-const KITT_GLOW_W := 18.0
-
-## KITT-style busy cue: a dim rounded track with an accent glow sweeping
-## left-right (ping-pong tween) while a request is in flight. One calm
-## signal — no dots, no text churn.
-func _make_kitt_scanner() -> Control:
-	var host := Control.new()
-	host.custom_minimum_size = Vector2(KITT_TRACK_W, 10)
-	host.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	host.clip_contents = true
-	var track := Panel.new()
-	track.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.10)
-	sb.set_corner_radius_all(5)
-	track.add_theme_stylebox_override("panel", sb)
-	host.add_child(track)
-	_kitt_glow = ColorRect.new()
-	_kitt_glow.color = COLOR_STATUS_ACCENT
-	_kitt_glow.size = Vector2(KITT_GLOW_W, 10)
-	host.add_child(_kitt_glow)
-	_kitt_sweep_max = KITT_TRACK_W - KITT_GLOW_W
-	return host
-
 # --- message rendering -------------------------------------------------------
 
 func _make_copy_button(get_text: Callable) -> Button:
@@ -1193,77 +1157,8 @@ func _begin_assistant_message() -> void:
 	head_row.add_child(info_btn)
 	_add_message_bubble(_active_assistant_panel, false, true)
 
-## The busy strip is built once and reused for every message (singleton) —
-## see the _active_status_panel comment. It lives in the composer action
-## bar, the same slot where errors appear — never inside the chat window.
-func _ensure_status_strip() -> void:
-	if _active_status_panel != null and is_instance_valid(_active_status_panel):
-		return
-	_active_status_panel = PanelContainer.new()
-	# Slim, calm busy strip: a faint rounded wash, no heavy panel or border
-	# theatre.
-	_active_status_stylebox = StyleBoxFlat.new()
-	_active_status_stylebox.bg_color = Color(1, 1, 1, 0.045)
-	_active_status_stylebox.set_corner_radius_all(12)
-	_active_status_stylebox.content_margin_left = 12.0
-	_active_status_stylebox.content_margin_right = 12.0
-	_active_status_stylebox.content_margin_top = 2.0
-	_active_status_stylebox.content_margin_bottom = 2.0
-	_active_status_panel.add_theme_stylebox_override("panel", _active_status_stylebox)
-	_active_status_panel.visible = false
-	_active_status_panel.custom_minimum_size = Vector2(0, 26)
-	# One state line + the KITT sweep. No summary text, no dots, no progress
-	# bar — the chat bubble stays content-only.
-	var status_row := HBoxContainer.new()
-	status_row.add_theme_constant_override("separation", 8)
-	_active_status_panel.add_child(status_row)
-	status_row.add_child(_make_kitt_scanner())
-	_active_status_title = Label.new()
-	_active_status_title.text = _tr("ui.thinking")
-	_active_status_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_active_status_title.add_theme_font_size_override("font_size", 12)
-	_active_status_title.add_theme_color_override("font_color", COLOR_STATUS_ACCENT)
-	_active_status_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	status_row.add_child(_active_status_title)
-	var composer_box := error_strip.get_parent() if error_strip != null else null
-	if composer_box != null:
-		composer_box.add_child(_active_status_panel)
-		composer_box.move_child(_active_status_panel, error_strip.get_index())
-
-func _show_assistant_status(title: String, _summary: String = "", _step: int = 0, _max_steps: int = 0) -> void:
-	if _active_status_panel == null:
-		return
-	# `title` is the busy STATE (e.g. "Thinking…", "Querying model…"). The
-	# strip shows one state line + the KITT sweep; the summary/step arguments
-	# are legacy, kept for call-site compatibility.
-	if _active_status_title:
-		_active_status_title.text = title
-	_active_status_panel.visible = true
-	_start_status_animation()
-
-func _start_status_animation() -> void:
-	if _kitt_glow == null:
-		return
-	if _kitt_tween != null and _kitt_tween.is_valid():
-		return
-	_kitt_tween = create_tween().set_loops()
-	_kitt_tween.tween_property(_kitt_glow, "position:x", _kitt_sweep_max, 0.85) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_kitt_tween.tween_property(_kitt_glow, "position:x", 0.0, 0.85) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-func _stop_status_animation() -> void:
-	if _kitt_tween != null:
-		_kitt_tween.kill()
-		_kitt_tween = null
-	if _kitt_glow != null and is_instance_valid(_kitt_glow):
-		_kitt_glow.position.x = 0.0
-
 func _finish_assistant_message(text: String, is_error: bool = false) -> void:
-	_stop_status_animation()
 	_active_copy_source = text
-	if _active_status_panel:
-		_active_status_panel.visible = false
 	if _active_content_body:
 		_active_content_body.visible = true
 		_populate_assistant_content(_active_content_body, text, is_error)
@@ -1277,10 +1172,6 @@ func _finish_assistant_message(text: String, is_error: bool = false) -> void:
 	_scroll_to_bottom(false)
 
 func _reset_active_assistant_refs() -> void:
-	_stop_status_animation()
-	# The busy strip is a singleton — keep it (hidden) for the next message.
-	if _active_status_panel != null and is_instance_valid(_active_status_panel):
-		_active_status_panel.visible = false
 	_active_assistant_panel = null
 	_active_role_row = null
 	_active_content_body = null
@@ -1390,7 +1281,6 @@ func _retry_request(payload: Dictionary) -> void:
 	if not options.has("model_id"):
 		options["model_id"] = String(payload.get("model_id", ""))
 	_begin_assistant_message()
-	_show_assistant_status(_tr("ui.thinking"), _tr("ui.generating"))
 	_set_request_busy(true)
 	ai_handler.query_provider(provider_id, api_prompt, options)
 
@@ -1456,7 +1346,6 @@ func _on_send_button_pressed() -> void:
 		_update_queue_status()
 		return
 	_begin_assistant_message()
-	_show_assistant_status(_tr("ui.thinking"), _tr("ui.generating"))
 	_set_request_busy(true)
 	ai_handler.query_provider(provider_id, api_prompt, options)
 
@@ -1523,7 +1412,6 @@ func _update_queue_status() -> void:
 
 func _dispatch_queued_request(_user_prompt: String, _options: Dictionary) -> void:
 	_begin_assistant_message()
-	_show_assistant_status(_tr("ui.thinking"), _tr("ui.generating"))
 	_set_request_busy(true)
 
 func _on_request_dequeued(user_prompt: String, options: Dictionary) -> void:
@@ -1532,7 +1420,6 @@ func _on_request_dequeued(user_prompt: String, options: Dictionary) -> void:
 func _on_query_started(provider_id: String) -> void:
 	_set_request_busy(true)
 	_set_status(_tr("ui.status_querying", [config_manager.get_provider_label(provider_id)]))
-	_show_assistant_status(_tr("ui.querying_model"), _tr("ui.waiting_provider"))
 
 func _on_agent_step_update(step: int, max_steps: int, summary: String) -> void:
 	_current_request_is_agent = true
@@ -1541,7 +1428,6 @@ func _on_agent_step_update(step: int, max_steps: int, summary: String) -> void:
 	if summary_text == summary:
 		summary_text = ""
 	_set_status(_tr("ui.status_AI_step", [step, max_steps, summary_text]))
-	_show_assistant_status(_tr("ui.AI_working"), summary_text, step, max_steps)
 
 func _on_agent_paused_for_user(_question: String) -> void:
 	_set_status(_tr("ui.AI_paused_status"))
@@ -1555,10 +1441,6 @@ func _on_agent_log_updated(text: String, step: int, max_steps: int) -> void:
 		_tool_log_text = text
 	_render_actions_pane()
 	_refresh_viewer_tabs()
-	if _active_status_panel and _request_busy:
-		_active_status_panel.visible = true
-		if _active_status_title and step > 0 and max_steps > 0:
-			_active_status_title.text = _tr("ui.AI_step_updated", [step, max_steps])
 
 func _on_response_retry_attempt(attempt: int, max_attempts: int, reason: String) -> void:
 	var reason_key: String = "ui.retry_reason_%s" % reason
@@ -1566,7 +1448,6 @@ func _on_response_retry_attempt(attempt: int, max_attempts: int, reason: String)
 	if reason_text == reason_key:
 		reason_text = reason
 	_set_status(_tr("ui.status_retry", [attempt, max_attempts, reason_text]))
-	_show_assistant_status(_tr("ui.retrying"), _tr("ui.status_retry", [attempt, max_attempts, reason_text]))
 	_set_request_busy(true)
 
 func _on_query_meta(meta: Dictionary) -> void:
@@ -1577,7 +1458,6 @@ func _on_query_completed(_success: bool, text: String) -> void:
 		if is_instance_valid(panel):
 			panel.queue_free()
 	_error_panels.clear()
-	_stop_status_animation()
 	_current_agent_log_text = ""
 	_current_request_is_agent = false
 	if not _success:
@@ -1621,7 +1501,6 @@ func _on_query_completed(_success: bool, text: String) -> void:
 	_sync_request_ui_state()
 
 func _on_query_failed(error_message: String) -> void:
-	_stop_status_animation()
 	_current_agent_log_text = ""
 	_current_request_is_agent = false
 	if _active_assistant_panel != null:
@@ -1643,7 +1522,6 @@ func _on_query_failed(error_message: String) -> void:
 	_sync_request_ui_state()
 
 func _on_query_cancelled() -> void:
-	_stop_status_animation()
 	var existing: String = _current_agent_log_text.strip_edges()
 	if not existing.is_empty():
 		var combined: String = "%s\n\n---\n%s" % [existing, _tr("ui.request_cancelled")]
@@ -4811,7 +4689,6 @@ func _run_skill_call(kind: String, is_greeting: bool) -> void:
 	else:
 		_about_active = true
 	_begin_assistant_message()
-	_show_assistant_status(_tr("ui.thinking"), _tr("ui.generating"))
 	# For the greeting, the prompt itself is the last user message; the base
 	# messages ride along as conversation history.
 	var final_prompt := prompt
@@ -5528,7 +5405,6 @@ func _apply_theme() -> void:
 	_pal = theme_manager.palette()
 	COLOR_USER_ACCENT = theme_manager.col("user_accent", COLOR_USER_ACCENT)
 	COLOR_ASSISTANT_ACCENT = theme_manager.col("assistant_accent", COLOR_ASSISTANT_ACCENT)
-	COLOR_STATUS_ACCENT = theme_manager.col("status_accent", COLOR_STATUS_ACCENT)
 	COLOR_ERROR_ACCENT = theme_manager.col("error_accent", COLOR_ERROR_ACCENT)
 	COLOR_MUTED_TEXT = theme_manager.col("muted", COLOR_MUTED_TEXT)
 	COLOR_BODY_TEXT = theme_manager.col("text", COLOR_BODY_TEXT)

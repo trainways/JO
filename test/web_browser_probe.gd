@@ -7,7 +7,7 @@ const WebBrowser := preload("res://scripts/web_browser.gd")
 
 ## Keep in sync when adding checks: a script error mid-probe aborts the rest
 ## of it silently, which would otherwise run fewer checks and still exit 0.
-const EXPECTED_CHECKS := 12
+const EXPECTED_CHECKS := 13
 
 class MockConfig extends RefCounted:
 	var settings := {}
@@ -40,6 +40,7 @@ func _test_url_helpers() -> void:
 	_check(wb._url_host("https://Example.com/path/x") == "example.com", "host extracted + lowercased")
 	_check(wb._url_host("http://a.b:8080/x") == "a.b", "port stripped")
 	_check(wb._url_host("https://user:pw@c.d/e") == "c.d", "userinfo stripped")
+	_check(wb._url_host("https://www.example.com/x") == "example.com", "www. prefix normalised away")
 	_check(wb._normalize_url("example.com") == "https://example.com", "bare host gets https")
 	_check(wb._normalize_url("https://x.y") == "https://x.y", "full URL passes through")
 

@@ -4470,7 +4470,7 @@ func _web_open(url: String) -> void:
 	if _web_browser == null:
 		_web_browser = preload("res://scripts/web_browser.gd").new()
 		add_child(_web_browser)
-		_web_browser.setup(self, config_manager)
+		_web_browser.setup(self, config_manager, locale_manager)
 	if _web_browser.open(url, Callable()):
 		return
 	OS.shell_open(url)

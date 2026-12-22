@@ -11,6 +11,8 @@ greetings:
         text: "Enthusiastically wish ${context.operator.name} a very Merry Christmas, with Santa, reindeer and a little Christmas magic!"
 bookmarks:
 audio:
+    - title: Christmas playlist
+      uri: xmas/playlist.m3u
 
 ---
 
@@ -30,4 +32,4 @@ As ${context.name} wish a merry Christmas to ${context.operator.name}.
 - The North Pole has busy railway workshops where elves prepare Santa's presents.
 - Reindeer are wonderful at flying, but trains are brilliant at carrying lots of presents!
 
-a## Start with seasonal greeting and a story about sinterklaas ..
+## Start with seasonal greeting and a story about sinterklaas ..

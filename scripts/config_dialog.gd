@@ -1811,37 +1811,55 @@ func open_dialog() -> void:
 		if model_catalog:
 			model_catalog.refresh_all()
 		_refresh_index_status_label()
-	var open_size := Vector2i(900, 820)
-	size = open_size
-	min_size = Vector2i(800, 720)
-	popup_centered(open_size)
-	call_deferred("_ensure_window_size", open_size)
+	var fitted := _fit_dialog_size()
+	size = fitted
+	min_size = Vector2i(mini(fitted.x, 800), mini(fitted.y, 720))
+	# Centre through the engine — it owns the display-scale math — then verify
+	# via a deferred check (a manual position calc here mis-landed the dialog
+	# on 150%-scaled displays).
+	popup_centered(fitted)
+	call_deferred("_recenter_if_outside_parent")
 
-## Fit + centre within the parent window's rectangle. popup_centered alone can
-## land the dialog offscreen when the OS display scale differs from what the
-## popup math assumes (e.g. a 150%-scaled screen). The parent window is on
-## screen by definition, so clamping to its rect is scale-proof.
-func _ensure_window_size(target: Vector2i) -> void:
-	# Find the owning (main) window by walking up — a subwindow carries no
-	# direct parent-window reference.
+## ~80% of the owning window's rectangle, never above the design size: the old
+## fixed 900×820 ran the bottom off a 150%-scaled display.
+func _fit_dialog_size() -> Vector2i:
+	var target := Vector2i(900, 820)
+	var parent_win := _parent_window()
+	if parent_win == null:
+		return target
+	var avail := parent_win.get_size()
+	return Vector2i(
+		mini(target.x, maxi(320, int(avail.x * 0.8))),
+		mini(target.y, maxi(240, int(avail.y * 0.8))))
+
+func _parent_window() -> Window:
+	# The owning (main) window by walking up — a subwindow carries no direct
+	# parent-window reference.
 	var p := get_parent()
-	var parent_win: Window = null
 	while p != null:
 		if p is Window:
-			parent_win = p
-			break
+			return p
 		p = p.get_parent()
-	var win_size := target
-	if parent_win != null:
-		var avail := parent_win.get_size()
-		# ~80% of the screen, never more: the old fixed 900×820 ran the bottom
-		# off a 150%-scaled display. Also never above the design size.
-		win_size = Vector2(
-			mini(target.x, maxi(320, int(avail.x * 0.8))),
-			mini(target.y, maxi(240, int(avail.y * 0.8))))
-		min_size = Vector2i(mini(win_size.x, 800), mini(win_size.y, 720))
-		position = parent_win.get_position() + (avail - win_size) / 2
-	size = win_size
+	return null
+
+## Safety net: if the popup landed outside the owning window (odd display
+## scales), re-centre it within that rectangle.
+func _recenter_if_outside_parent() -> void:
+	var parent_win := _parent_window()
+	if parent_win == null:
+		return
+	var p_pos := parent_win.get_position()
+	var p_size := parent_win.get_size()
+	var my_pos := get_position()
+	var my_size := get_size()
+	if my_pos.x >= p_pos.x and my_pos.y >= p_pos.y \
+			and my_pos.x + my_size.x <= p_pos.x + p_size.x \
+			and my_pos.y + my_size.y <= p_pos.y + p_size.y:
+		return  # inside the parent — leave the engine's centring alone
+	var off := Vector2i(
+		maxi(0, int((p_size.x - my_size.x) * 0.5)),
+		maxi(0, int((p_size.y - my_size.y) * 0.5)))
+	position = p_pos + off
 
 func _populate_provider_models(provider_id: String, option: OptionButton, selected_model: String) -> void:
 	option.clear()

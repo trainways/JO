@@ -20,6 +20,7 @@ extends Node
 
 var _host: Control = null
 var _config: RefCounted = null
+var _locale: RefCounted = null
 
 var _overlay: ColorRect = null
 var _panel: Panel = null
@@ -36,12 +37,17 @@ var _whitelist_hosts := {}
 var _history: Array = []
 var _hist_idx := -1
 var _current_url := ""  # last allowed page — the bounce-back / reload target
+# True once we've bounced back to _current_url after a blocked navigation.
+# If _current_url itself keeps redirecting onward to the blocked host, this
+# stops the bounce → redirect → bounce loop instead of reloading forever.
+var _bounce_pending := false
 var _closing := false
 var _on_closed: Callable = Callable()
 
-func setup(host: Control, config_mgr: RefCounted) -> void:
+func setup(host: Control, config_mgr: RefCounted, locale_mgr: RefCounted = null) -> void:
 	_host = host
 	_config = config_mgr
+	_locale = locale_mgr
 
 func is_open() -> bool:
 	return _overlay != null and is_instance_valid(_overlay)
@@ -68,6 +74,7 @@ func open(url: String, on_closed: Callable = Callable()) -> bool:
 	_on_closed = on_closed
 	_closing = false
 	_current_url = ""
+	_bounce_pending = false
 	_build_lightbox()
 	_load(url, true)
 	return true
@@ -231,9 +238,7 @@ func _load(url: String, push_history: bool) -> void:
 		return
 	if not _allowed(url):
 		# Not viewable: stay on (or return to) the last allowed page.
-		_show_notice()
-		if not _current_url.is_empty() and _webview != null:
-			_webview.load_url(_current_url)
+		_bounce_to_last_allowed()
 		return
 	if push_history:
 		if _hist_idx < _history.size() - 1:
@@ -263,9 +268,7 @@ func _update_nav_buttons() -> void:
 
 func _on_page_started(url) -> void:
 	if url is String and not String(url).is_empty() and not _allowed(String(url)):
-		_show_notice()
-		if not _current_url.is_empty() and _webview != null:
-			_webview.load_url(_current_url)
+		_bounce_to_last_allowed()
 
 func _on_page_finished(url) -> void:
 	if not (url is String) or String(url).is_empty():
@@ -273,10 +276,21 @@ func _on_page_finished(url) -> void:
 	if _allowed(String(url)):
 		# Track the final URL (redirects included) as the bounce-back target.
 		_current_url = String(url)
+		_bounce_pending = false
 	else:
-		_show_notice()
-		if not _current_url.is_empty() and _webview != null:
-			_webview.load_url(_current_url)
+		_bounce_to_last_allowed()
+
+## A navigation left the whitelist: gentle notice + bounce back to the last
+## allowed page. _bounce_pending breaks the loop where that page itself keeps
+## redirecting onward to the blocked host.
+func _bounce_to_last_allowed() -> void:
+	_show_notice()
+	if _current_url.is_empty() or _webview == null:
+		return
+	if _bounce_pending:
+		return
+	_bounce_pending = true
+	_webview.load_url(_current_url)
 
 func _show_notice() -> void:
 	if _notice == null or not is_instance_valid(_notice):
@@ -335,7 +349,16 @@ func _url_host(url: String) -> String:
 	var colon := rest.find(":")
 	if colon >= 0:
 		rest = rest.substr(0, colon)
-	return rest.to_lower()
+	var host := rest.to_lower()
+	# www. and the bare host are the same site — a redirect between them (very
+	# common) must not read as a departure from the whitelist.
+	if host.begins_with("www."):
+		host = host.substr(4)
+	return host
 
 func _tr(key: String) -> String:
-	return TranslationServer.translate(key)
+	# JO's TranslationServer holds no translations — locale_manager owns en.json.
+	# TranslationServer.translate would render the raw key (e.g. "web.blocked").
+	if _locale != null:
+		return _locale.get_text(key)
+	return key

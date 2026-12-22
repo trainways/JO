@@ -1817,9 +1817,31 @@ func open_dialog() -> void:
 	popup_centered(open_size)
 	call_deferred("_ensure_window_size", open_size)
 
+## Fit + centre within the parent window's rectangle. popup_centered alone can
+## land the dialog offscreen when the OS display scale differs from what the
+## popup math assumes (e.g. a 150%-scaled screen). The parent window is on
+## screen by definition, so clamping to its rect is scale-proof.
 func _ensure_window_size(target: Vector2i) -> void:
-	size = target
-	min_size = Vector2i(800, 720)
+	# Find the owning (main) window by walking up — a subwindow carries no
+	# direct parent-window reference.
+	var p := get_parent()
+	var parent_win: Window = null
+	while p != null:
+		if p is Window:
+			parent_win = p
+			break
+		p = p.get_parent()
+	var win_size := target
+	if parent_win != null:
+		var avail := parent_win.get_size()
+		# ~80% of the screen, never more: the old fixed 900×820 ran the bottom
+		# off a 150%-scaled display. Also never above the design size.
+		win_size = Vector2(
+			mini(target.x, maxi(320, int(avail.x * 0.8))),
+			mini(target.y, maxi(240, int(avail.y * 0.8))))
+		min_size = Vector2i(mini(win_size.x, 800), mini(win_size.y, 720))
+		position = parent_win.get_position() + (avail - win_size) / 2
+	size = win_size
 
 func _populate_provider_models(provider_id: String, option: OptionButton, selected_model: String) -> void:
 	option.clear()

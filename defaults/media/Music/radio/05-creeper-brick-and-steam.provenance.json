@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T03:45:36.430Z",
+  "song": "/media/me/developer/home/trainworld/music/05-creeper-brick-and-steam.mp3",
+  "sha256": "6255f989e554d2af17e2716f552bdc3c9bd74cf8c7775f8a8d458f97e79cacae",
+  "prompt": "lo-fi hip hop chill, mellow piano, vinyl crackle, laid-back beat, cozy warm vibes",
+  "lyrics": "[Verse 1]\nRainy window seat, the whole world soft and slow,\nJace's got his headphones and his blocks from long ago,\na creeper in the corner, a steam train on the shelf,\na Lego town at midnight, and he's proud of every shelf.\n\n[Chorus]\nCreepers, bricks and steam, a quiet world of his,\nJace's making peace with a lo-fi kind of bliss,\ntea going cold beside him, creativity is this —\ncreepers, bricks and steam, and he wouldn't trade it for the world like this.\n\n[Verse 2]\nA minecart drifting easy through a pixelated dream,\na brick-built carousel that's spinning at the seam,\nthe train comes in at dawn but for now it's just for two —\nhim and all his friends, in a world that's cozy, true.\n\n[Chorus]\nCreepers, bricks and steam, a quiet world of his,\nJace's making peace with a lo-fi kind of bliss,\ntea going cold beside him, creativity is this —\ncreepers, bricks and steam, and he wouldn't trade it for the world like this.\n\n[Outro]\nSo let the record spin, let the little world breathe —\nJace's cozy corner is the sweetest he believes.",
+  "options": {
+    "prompt": "lo-fi hip hop chill, mellow piano, vinyl crackle, laid-back beat, cozy warm vibes",
+    "lyrics": "[Verse 1]\nRainy window seat, the whole world soft and slow,\nJace's got his headphones and his blocks from long ago,\na creeper in the corner, a steam train on the shelf,\na Lego town at midnight, and he's proud of every shelf.\n\n[Chorus]\nCreepers, bricks and steam, a quiet world of his,\nJace's making peace with a lo-fi kind of bliss,\ntea going cold beside him, creativity is this —\ncreepers, bricks and steam, and he wouldn't trade it for the world like this.\n\n[Verse 2]\nA minecart drifting easy through a pixelated dream,\na brick-built carousel that's spinning at the seam,\nthe train comes in at dawn but for now it's just for two —\nhim and all his friends, in a world that's cozy, true.\n\n[Chorus]\nCreepers, bricks and steam, a quiet world of his,\nJace's making peace with a lo-fi kind of bliss,\ntea going cold beside him, creativity is this —\ncreepers, bricks and steam, and he wouldn't trade it for the world like this.\n\n[Outro]\nSo let the record spin, let the little world breathe —\nJace's cozy corner is the sweetest he believes.",
+    "duration": 80,
+    "bpm": 80,
+    "key": "F Major",
+    "language": "en",
+    "format": "mp3",
+    "model": "acestep-v15-turbo",
+    "thinking": true
+  },
+  "engineFacts": {
+    "dit_model": "acestep-v15-turbo",
+    "lm_model": "acestep-5Hz-lm-1.7B",
+    "seed": "2029029055",
+    "metas": {
+      "bpm": 80,
+      "duration": 80,
+      "genres": "N/A",
+      "keyscale": "F Major",
+      "timesignature": "4",
+      "prompt": "lo-fi hip hop chill, mellow piano, vinyl crackle, laid-back beat, cozy warm vibes",
+      "lyrics": "[Verse 1]\nRainy window seat, the whole world soft and slow,\nJace's got his headphones and his blocks from long ago,\na creeper in the corner, a steam train on the shelf,\na Lego town at midnight, and he's proud of every shelf.\n\n[Chorus]\nCreepers, bricks and steam, a quiet world of his,\nJace's making peace with a lo-fi kind of bliss,\ntea going cold beside him, creativity is this —\ncreepers, bricks and steam, and he wouldn't trade it for the world like this.\n\n[Verse 2]\nA minecart drifting easy through a pixelated dream,\na brick-built carousel that's spinning at the seam,\nthe train comes in at dawn but for now it's just for two —\nhim and all his friends, in a world that's cozy, true.\n\n[Chorus]\nCreepers, bricks and steam, a quiet world of his,\nJace's making peace with a lo-fi kind of bliss,\ntea going cold beside him, creativity is this —\ncreepers, bricks and steam, and he wouldn't trade it for the world like this.\n\n[Outro]\nSo let the record spin, let the little world breathe —\nJace's cozy corner is the sweetest he believes."
+    }
+  }
+}

@@ -13,6 +13,7 @@ var COLOR_MUTED_TEXT := Color(0.62, 0.64, 0.7, 1.0)
 var COLOR_BODY_TEXT := Color(0.9, 0.91, 0.94, 1.0)
 
 const AppPaths := preload("res://scripts/app_paths.gd")
+const Onboarding := preload("res://scripts/onboarding.gd")
 
 @onready var prompt_text_edit: TextEdit = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerRow/PromptTextEdit
 @onready var conversation_title: Button = $RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader/ConversationTitle
@@ -38,7 +39,6 @@ const AppPaths := preload("res://scripts/app_paths.gd")
 @onready var jukebox_host: VBoxContainer = $RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/JukeboxPane/JukeboxHost
 @onready var track_list: VBoxContainer = $RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/JukeboxPane/TrackScroll/TrackList
 @onready var links_row: VBoxContainer = $RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/LinksPane/LinksRow
-@onready var web_host: Control = $RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/LinksPane/WebHost
 @onready var viewer_toggle: Button = $RootVBox/MainSplit/ViewerPanel/ViewerMargin/ViewerBox/ViewerTabsRow/ViewerToggle
 @onready var error_strip: HBoxContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip
 @onready var error_label: Label = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ErrorStrip/ErrorLabel
@@ -97,23 +97,17 @@ var _styles: RefCounted = null
 
 var _active_assistant_panel: PanelContainer = null
 var _last_error_code: String = ""
+# The busy strip is a singleton: built once, reused for every message. (Per
+# message rebuilds leaked orphan strips into the composer slot — the old
+# "three thinking panels" pile-up that buried errors underneath.)
 var _active_status_panel: PanelContainer = null
-var _active_content_body: VBoxContainer = null
-var _active_step_label: Label = null
-var _active_summary_label: Label = null
-var _active_progress_bar: ProgressBar = null
 var _active_status_title: Label = null
-var _active_thinking_dots: HBoxContainer = null
-var _thinking_dot_labels: Array = []
 var _active_status_stylebox: StyleBoxFlat = null
-var _status_activity_timer: Timer = null
-var _status_animating: bool = false
-var _status_pulse_step: int = 0
-var _status_title_base: String = ""
-var _status_summary_base: String = ""
-var _status_wait_start_ms: int = 0
-var _status_indeterminate_bar: bool = true
-var _last_status_anim_step: int = -1
+# KITT-style busy cue: an accent glow sweeping a dim track while in flight.
+var _kitt_glow: ColorRect = null
+var _kitt_tween: Tween = null
+var _kitt_sweep_max := 46.0
+var _active_content_body: VBoxContainer = null
 var _autocomplete_trigger: Dictionary = {}
 var _autocomplete_items: Array = []
 var _autocomplete_buttons: Array = []
@@ -158,6 +152,10 @@ func _ready() -> void:
 	get_tree().create_timer(0.6).timeout.connect(_animate_to_fullscreen)
 	if config_manager == null:
 		config_manager = preload("res://scripts/plugin_config_manager.gd").new()
+	# Seed the packaged starter content (skills, music, pictures) into the home
+	# before anything reads it — a fresh install arrives populated, and homes
+	# onboarded before the content was packaged get repaired here. Idempotent.
+	Onboarding.seed_bundled_content(AppPaths.data_root(), config_manager)
 	if project_context == null:
 		project_context = preload("res://scripts/project_context.gd").new()
 	if skills_manager == null:
@@ -385,6 +383,9 @@ func _show_composer_error(code: String) -> void:
 		composer_icons.visible = false
 	if busy_pole != null:
 		busy_pole.visible = false
+	if _active_status_panel != null:
+		_active_status_panel.visible = false
+	_stop_status_animation()
 	if error_strip != null:
 		error_strip.visible = true
 
@@ -605,18 +606,30 @@ func _style_option_popup(popup: PopupMenu) -> void:
 func _style_header_icon_button(button: Button) -> void:
 	_styles.style_header_icon_button(button)
 
-func _make_thinking_dots_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	_thinking_dot_labels.clear()
-	for _i in 3:
-		var dot := Label.new()
-		dot.text = "●"
-		dot.add_theme_font_size_override("font_size", 9)
-		dot.add_theme_color_override("font_color", COLOR_STATUS_ACCENT)
-		row.add_child(dot)
-		_thinking_dot_labels.append(dot)
-	return row
+const KITT_TRACK_W := 64.0
+const KITT_GLOW_W := 18.0
+
+## KITT-style busy cue: a dim rounded track with an accent glow sweeping
+## left-right (ping-pong tween) while a request is in flight. One calm
+## signal — no dots, no text churn.
+func _make_kitt_scanner() -> Control:
+	var host := Control.new()
+	host.custom_minimum_size = Vector2(KITT_TRACK_W, 10)
+	host.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host.clip_contents = true
+	var track := Panel.new()
+	track.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.10)
+	sb.set_corner_radius_all(5)
+	track.add_theme_stylebox_override("panel", sb)
+	host.add_child(track)
+	_kitt_glow = ColorRect.new()
+	_kitt_glow.color = COLOR_STATUS_ACCENT
+	_kitt_glow.size = Vector2(KITT_GLOW_W, 10)
+	host.add_child(_kitt_glow)
+	_kitt_sweep_max = KITT_TRACK_W - KITT_GLOW_W
+	return host
 
 # --- message rendering -------------------------------------------------------
 
@@ -1100,39 +1113,6 @@ func _begin_assistant_message() -> void:
 		func() -> Dictionary: return _last_query_meta)
 	head_row.add_child(left_col)
 	_active_role_row = head_row
-	_active_status_panel = PanelContainer.new()
-	# Slim, calm busy strip: a faint rounded wash, no heavy panel or border
-	# theatre. (Was a 44px bordered card with a pulsing edge — busy.)
-	_active_status_stylebox = StyleBoxFlat.new()
-	_active_status_stylebox.bg_color = Color(1, 1, 1, 0.045)
-	_active_status_stylebox.set_corner_radius_all(12)
-	_active_status_stylebox.content_margin_left = 12.0
-	_active_status_stylebox.content_margin_right = 12.0
-	_active_status_stylebox.content_margin_top = 2.0
-	_active_status_stylebox.content_margin_bottom = 2.0
-	_active_status_panel.add_theme_stylebox_override("panel", _active_status_stylebox)
-	_active_status_panel.visible = false
-	_active_status_panel.custom_minimum_size = Vector2(0, 26)
-	# Stripped to basics: one line of status + thinking dots. No progress bar,
-	# no step labels — the chat bubble stays content-only.
-	var status_row := HBoxContainer.new()
-	status_row.add_theme_constant_override("separation", 8)
-	_active_status_panel.add_child(status_row)
-	_active_status_title = Label.new()
-	_active_status_title.text = _tr("ui.thinking")
-	_active_status_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_active_status_title.add_theme_font_size_override("font_size", 12)
-	_active_status_title.add_theme_color_override("font_color", COLOR_STATUS_ACCENT)
-	_active_status_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	status_row.add_child(_active_status_title)
-	_active_thinking_dots = _make_thinking_dots_row()
-	status_row.add_child(_active_thinking_dots)
-	_active_summary_label = Label.new()
-	_active_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_active_summary_label.add_theme_font_size_override("font_size", 12)
-	_active_summary_label.add_theme_color_override("font_color", COLOR_BODY_TEXT)
-	_active_summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	status_row.add_child(_active_summary_label)
 	_active_content_body = VBoxContainer.new()
 	_active_content_body.visible = false
 	_active_content_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1143,81 +1123,74 @@ func _begin_assistant_message() -> void:
 	# quiet at 50% opacity until hovered.
 	var info_btn := _make_info_button(func() -> Dictionary: return _last_query_meta)
 	head_row.add_child(info_btn)
-	# The in-progress strip lives in the composer action bar — the same slot
-	# where errors appear — never inside the chat window.
+	_ensure_status_strip()
+	_add_message_bubble(_active_assistant_panel, false, true)
+
+## The busy strip is built once and reused for every message (singleton) —
+## see the _active_status_panel comment. It lives in the composer action
+## bar, the same slot where errors appear — never inside the chat window.
+func _ensure_status_strip() -> void:
+	if _active_status_panel != null and is_instance_valid(_active_status_panel):
+		return
+	_active_status_panel = PanelContainer.new()
+	# Slim, calm busy strip: a faint rounded wash, no heavy panel or border
+	# theatre.
+	_active_status_stylebox = StyleBoxFlat.new()
+	_active_status_stylebox.bg_color = Color(1, 1, 1, 0.045)
+	_active_status_stylebox.set_corner_radius_all(12)
+	_active_status_stylebox.content_margin_left = 12.0
+	_active_status_stylebox.content_margin_right = 12.0
+	_active_status_stylebox.content_margin_top = 2.0
+	_active_status_stylebox.content_margin_bottom = 2.0
+	_active_status_panel.add_theme_stylebox_override("panel", _active_status_stylebox)
+	_active_status_panel.visible = false
+	_active_status_panel.custom_minimum_size = Vector2(0, 26)
+	# One state line + the KITT sweep. No summary text, no dots, no progress
+	# bar — the chat bubble stays content-only.
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 8)
+	_active_status_panel.add_child(status_row)
+	status_row.add_child(_make_kitt_scanner())
+	_active_status_title = Label.new()
+	_active_status_title.text = _tr("ui.thinking")
+	_active_status_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_active_status_title.add_theme_font_size_override("font_size", 12)
+	_active_status_title.add_theme_color_override("font_color", COLOR_STATUS_ACCENT)
+	_active_status_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status_row.add_child(_active_status_title)
 	var composer_box := error_strip.get_parent() if error_strip != null else null
 	if composer_box != null:
 		composer_box.add_child(_active_status_panel)
 		composer_box.move_child(_active_status_panel, error_strip.get_index())
-	_add_message_bubble(_active_assistant_panel, false, true)
 
-func _show_assistant_status(title: String, summary: String, step: int = 0, max_steps: int = 0) -> void:
+func _show_assistant_status(title: String, _summary: String = "", _step: int = 0, _max_steps: int = 0) -> void:
 	if _active_status_panel == null:
 		return
+	# `title` is the busy STATE (e.g. "Thinking…", "Querying model…"). The
+	# strip shows one state line + the KITT sweep; the summary/step arguments
+	# are legacy, kept for call-site compatibility.
+	if _active_status_title:
+		_active_status_title.text = title
 	_active_status_panel.visible = true
-	if _active_summary_label:
-		_active_summary_label.text = summary
-	if _active_step_label:
-		if step > 0 and max_steps > 0:
-			_active_step_label.text = _tr("ui.step_of", [step, max_steps])
-			_active_step_label.visible = true
-		else:
-			_active_step_label.text = ""
-			_active_step_label.visible = false
-	if _active_progress_bar:
-		_active_progress_bar.visible = true
-		if step > 0 and max_steps > 0:
-			_active_progress_bar.max_value = float(max_steps)
-			_active_progress_bar.value = float(step)
-			if step != _last_status_anim_step:
-				_last_status_anim_step = step
-				_start_status_animation(title, summary, false)
-			else:
-				_status_summary_base = summary.trim_suffix("…").trim_suffix("...").strip_edges()
-				if _active_summary_label:
-					var elapsed_sec: int = maxi(0, (Time.get_ticks_msec() - _status_wait_start_ms) / 1000)
-					if not _status_summary_base.is_empty():
-						_active_summary_label.text = _tr("ui.waiting_elapsed", [_status_summary_base, elapsed_sec])
-					else:
-						_active_summary_label.text = summary
-		else:
-			_last_status_anim_step = -1
-			_active_progress_bar.max_value = 100.0
-			_active_progress_bar.value = 12.0
-			_start_status_animation(title, summary, true)
+	_start_status_animation()
 
-func _start_status_animation(title: String, summary: String, indeterminate: bool) -> void:
-	_status_title_base = title.trim_suffix("…").trim_suffix("...").strip_edges()
-	_status_summary_base = summary.trim_suffix("…").trim_suffix("...").strip_edges()
-	_status_indeterminate_bar = indeterminate
-	_status_wait_start_ms = Time.get_ticks_msec()
-	_status_animating = true
-	_status_pulse_step = 0
-	if _status_activity_timer == null:
-		_status_activity_timer = Timer.new()
-		_status_activity_timer.wait_time = 0.4
-		_status_activity_timer.timeout.connect(_on_status_activity_tick)
-		add_child(_status_activity_timer)
-	_status_activity_timer.start()
-	_on_status_activity_tick()
+func _start_status_animation() -> void:
+	if _kitt_glow == null:
+		return
+	if _kitt_tween != null and _kitt_tween.is_valid():
+		return
+	_kitt_tween = create_tween().set_loops()
+	_kitt_tween.tween_property(_kitt_glow, "position:x", _kitt_sweep_max, 0.85) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_kitt_tween.tween_property(_kitt_glow, "position:x", 0.0, 0.85) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func _stop_status_animation() -> void:
-	_status_animating = false
-	if _status_activity_timer:
-		_status_activity_timer.stop()
-
-func _on_status_activity_tick() -> void:
-	if not _status_animating:
-		return
-	_status_pulse_step += 1
-	# One calm signal: a soft wave through the dots. The title stays still and
-	# there is no border pulse, progress bar or elapsed counter — those made the
-	# strip busy. Any context rides in the (static) summary text.
-	var dot_phase: int = _status_pulse_step % 3
-	for index in _thinking_dot_labels.size():
-		var dot: Label = _thinking_dot_labels[index]
-		if dot:
-			dot.modulate.a = 1.0 if index == dot_phase else 0.3
+	if _kitt_tween != null:
+		_kitt_tween.kill()
+		_kitt_tween = null
+	if _kitt_glow != null and is_instance_valid(_kitt_glow):
+		_kitt_glow.position.x = 0.0
 
 func _finish_assistant_message(text: String, is_error: bool = false) -> void:
 	_stop_status_animation()
@@ -1238,24 +1211,17 @@ func _finish_assistant_message(text: String, is_error: bool = false) -> void:
 
 func _reset_active_assistant_refs() -> void:
 	_stop_status_animation()
-	_last_status_anim_step = -1
+	# The busy strip is a singleton — keep it (hidden) for the next message.
+	if _active_status_panel != null and is_instance_valid(_active_status_panel):
+		_active_status_panel.visible = false
 	_active_assistant_panel = null
 	_active_role_row = null
-	_active_status_panel = null
 	_active_content_body = null
-	_active_step_label = null
-	_active_summary_label = null
-	_active_progress_bar = null
-	_active_status_title = null
-	_active_thinking_dots = null
-	_thinking_dot_labels.clear()
-	_active_status_stylebox = null
 
 func _discard_pending_assistant() -> void:
-	# Drop an in-progress bubble + status strip without keeping it (used when a
-	# request reroutes, e.g. the about response goes to the markdown pane).
-	if _active_status_panel != null and is_instance_valid(_active_status_panel):
-		_active_status_panel.queue_free()
+	# Drop an in-progress bubble without keeping it (used when a request
+	# reroutes, e.g. the about response goes to the markdown pane). The busy
+	# strip is a singleton — hidden by _reset, never freed here.
 	if _active_assistant_panel != null and is_instance_valid(_active_assistant_panel):
 		_active_assistant_panel.queue_free()
 	_reset_active_assistant_refs()
@@ -1519,10 +1485,8 @@ func _on_agent_log_updated(text: String, step: int, max_steps: int) -> void:
 	_refresh_viewer_tabs()
 	if _active_status_panel and _request_busy:
 		_active_status_panel.visible = true
-		if _active_step_label and step > 0 and max_steps > 0:
-			_active_step_label.text = _tr("ui.step_of", [step, max_steps])
-		if _active_summary_label:
-			_active_summary_label.text = _tr("ui.AI_step_updated", [step, max_steps])
+		if _active_status_title and step > 0 and max_steps > 0:
+			_active_status_title.text = _tr("ui.AI_step_updated", [step, max_steps])
 
 func _on_response_retry_attempt(attempt: int, max_attempts: int, reason: String) -> void:
 	var reason_key: String = "ui.retry_reason_%s" % reason
@@ -1801,14 +1765,20 @@ func _assistant_role_text() -> String:
 	return _tr("ui.role_assistant")
 
 func _prime_agent_identity() -> void:
+	# The agent's name (context.name); fall back to the project name
+	# (project.godot config/name) — never a hardcoded string. The badge and the
+	# window title share this fallback, so a fresh home (no working-agent name
+	# yet) still shows "JO" instead of an empty badge.
+	var display_name := _agent_display_name
+	if display_name.is_empty():
+		display_name = String(ProjectSettings.get_setting("application/config/name", ""))
 	if context_name_label != null:
-		context_name_label.text = _agent_display_name
+		context_name_label.text = display_name
 		_style_name_badge(context_name_label)
-	# The window title is the agent's name (context.name); fall back to the
-	# project name (project.godot config/name) — never a hardcoded string.
+	# The window title is the agent's name; the fallback above keeps it set.
 	var win := get_window()
 	if win != null:
-		win.title = _agent_display_name if not _agent_display_name.is_empty() else ProjectSettings.get_setting("application/config/name", "")
+		win.title = display_name
 	_refresh_top_bar_title()
 
 ## Style the agent name as a badge (rounded pill) in the top bar.
@@ -4480,14 +4450,17 @@ func _collect_bookmarks() -> Array:
 			result.append_array(cfg_links)
 	return result
 
-var _web_browser: RefCounted = null
+var _web_browser: Node = null
 
 func _web_open(url: String) -> void:
-	# Prefer the in-app browser when enabled and the domain is allowed; the
-	# links pane hosts it, so reveal that tab. Otherwise fall back to the
-	# system browser.
-	if _web_browser != null and _web_browser.open(url):
-		_select_tab("links")
+	# App-provided links open in the web lightbox (whitelist-only, no address
+	# bar). When it can't open in-app (WebView unavailable or config-blocked),
+	# fall back to the system browser.
+	if _web_browser == null:
+		_web_browser = preload("res://scripts/web_browser.gd").new()
+		add_child(_web_browser)
+		_web_browser.setup(self, config_manager)
+	if _web_browser.open(url, Callable()):
 		return
 	OS.shell_open(url)
 
@@ -5482,11 +5455,6 @@ func initialize_ui() -> void:
 			markdown_text.meta_clicked.connect(_web_open)
 	if actions_text != null:
 		actions_text.fit_content = true
-	# In-app web browser (simplified HTML view) hosted in the links pane.
-	if _web_browser == null and web_host != null:
-		_web_browser = preload("res://scripts/web_browser.gd").new()
-		_web_browser.setup(web_host, config_manager)
-		_web_browser.build()
 	# Touch-drag + keyboard scrolling for every scrollable viewer pane.
 	_setup_scroll_input(gallery_list.get_parent() as ScrollContainer)
 	if track_list != null:

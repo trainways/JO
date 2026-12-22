@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T03:59:37.685Z",
+  "song": "/media/me/developer/home/trainworld/music/11-our-family.mp3",
+  "sha256": "8fc9b14bb76f9f1d4a647d1d241c520563a7907944f76ea6bb002b87871f5098",
+  "prompt": "anthemic gospel soul pop, big choir, piano, uplifting heartwarming, family reunion, soulful",
+  "lyrics": "[Verse 1]\nJackie brings the morning and Alec brings the spark,\nUncle Lee brings purple light to light up up the dark,\nand Jace's in the middle with a heart so big and true —\nthis is who we are, this is me and you.\n\n[Chorus]\nWe're our family — heart and hand,\nthe greatest band in all the land,\nJackie, Alec, Lee and Jace — four hearts in one sweet beat,\nour family, our family, is the place where love's complete.\n\n[Verse 2]\nWhen the day is long and the night is deep,\nwe're the promises we keep,\naround the table, laughing, side by side —\nour family's the shelter where we all belong and hide.\n\n[Chorus]\nWe're our family — heart and hand,\nthe greatest band in all the land,\nJackie, Alec, Lee and Jace — four hearts in one sweet beat,\nour family, our family, is the place where love's complete.\n\n[Outro]\nSo take my hand, we're in this together, you and me —\nour family is the only home that's exactly where we'll be.",
+  "options": {
+    "prompt": "anthemic gospel soul pop, big choir, piano, uplifting heartwarming, family reunion, soulful",
+    "lyrics": "[Verse 1]\nJackie brings the morning and Alec brings the spark,\nUncle Lee brings purple light to light up up the dark,\nand Jace's in the middle with a heart so big and true —\nthis is who we are, this is me and you.\n\n[Chorus]\nWe're our family — heart and hand,\nthe greatest band in all the land,\nJackie, Alec, Lee and Jace — four hearts in one sweet beat,\nour family, our family, is the place where love's complete.\n\n[Verse 2]\nWhen the day is long and the night is deep,\nwe're the promises we keep,\naround the table, laughing, side by side —\nour family's the shelter where we all belong and hide.\n\n[Chorus]\nWe're our family — heart and hand,\nthe greatest band in all the land,\nJackie, Alec, Lee and Jace — four hearts in one sweet beat,\nour family, our family, is the place where love's complete.\n\n[Outro]\nSo take my hand, we're in this together, you and me —\nour family is the only home that's exactly where we'll be.",
+    "duration": 85,
+    "bpm": 98,
+    "key": "G Major",
+    "language": "en",
+    "format": "mp3",
+    "model": "acestep-v15-turbo",
+    "thinking": true
+  },
+  "engineFacts": {
+    "dit_model": "acestep-v15-turbo",
+    "lm_model": "acestep-5Hz-lm-1.7B",
+    "seed": "2063564915",
+    "metas": {
+      "bpm": 98,
+      "duration": 85,
+      "genres": "N/A",
+      "keyscale": "G Major",
+      "timesignature": "4",
+      "prompt": "anthemic gospel soul pop, big choir, piano, uplifting heartwarming, family reunion, soulful",
+      "lyrics": "[Verse 1]\nJackie brings the morning and Alec brings the spark,\nUncle Lee brings purple light to light up up the dark,\nand Jace's in the middle with a heart so big and true —\nthis is who we are, this is me and you.\n\n[Chorus]\nWe're our family — heart and hand,\nthe greatest band in all the land,\nJackie, Alec, Lee and Jace — four hearts in one sweet beat,\nour family, our family, is the place where love's complete.\n\n[Verse 2]\nWhen the day is long and the night is deep,\nwe're the promises we keep,\naround the table, laughing, side by side —\nour family's the shelter where we all belong and hide.\n\n[Chorus]\nWe're our family — heart and hand,\nthe greatest band in all the land,\nJackie, Alec, Lee and Jace — four hearts in one sweet beat,\nour family, our family, is the place where love's complete.\n\n[Outro]\nSo take my hand, we're in this together, you and me —\nour family is the only home that's exactly where we'll be."
+    }
+  }
+}

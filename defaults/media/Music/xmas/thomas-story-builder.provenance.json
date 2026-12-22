@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T03:46:18.357Z",
+  "song": "/media/me/developer/home/trainworld/music/thomas-story-builder.mp3",
+  "sha256": "3eb171521c1242ef66731fa8bf789f27d14eaad6f0150f066282a6e6d712e8b2",
+  "prompt": "funky groovy guitar rock, electric guitar riffs, groovy bassline, playful upbeat rock, celebratory",
+  "lyrics": "[Verse 1]\nChuffing down the track on the island of Sodor,\na little blue engine with a heart of gold,\nhe don't just haul the freight — he hauls the dreams you harbor,\nturning every journey into stories to be told.\n\n[Chorus]\nOh Thomas, builder of stories, rocker of the rails!\nOh Thomas, building a happy world that never fails!\nWith a funky groovy whistle and a guitar rock shine,\nevery track you lay tells the world it's doing fine.\n\n[Verse 2]\nHe builds with LEGO bricks and a Minecraft world so bold,\na creative crew of friends where every story grows,\na creeper, a brick, a buddy — chapters in the sun,\ntogether they're constructing joy, and the fun's never done.\n\n[Chorus]\nOh Thomas, builder of stories, rocker of the rails!\nOh Thomas, building a happy world that never fails!\nWith a funky groovy whistle and a guitar rock shine,\nevery track you lay tells the world it's doing fine.\n\n[Outro]\nSo chuff along, you beautiful engine, let the whole world see —\nthe happy world you're building growing wild and free,\nguitar rock and stories, watch the whole world sing —\nwith Thomas and his friends, happiness is everything!",
+  "options": {
+    "prompt": "funky groovy guitar rock, electric guitar riffs, groovy bassline, playful upbeat rock, celebratory",
+    "lyrics": "[Verse 1]\nChuffing down the track on the island of Sodor,\na little blue engine with a heart of gold,\nhe don't just haul the freight — he hauls the dreams you harbor,\nturning every journey into stories to be told.\n\n[Chorus]\nOh Thomas, builder of stories, rocker of the rails!\nOh Thomas, building a happy world that never fails!\nWith a funky groovy whistle and a guitar rock shine,\nevery track you lay tells the world it's doing fine.\n\n[Verse 2]\nHe builds with LEGO bricks and a Minecraft world so bold,\na creative crew of friends where every story grows,\na creeper, a brick, a buddy — chapters in the sun,\ntogether they're constructing joy, and the fun's never done.\n\n[Chorus]\nOh Thomas, builder of stories, rocker of the rails!\nOh Thomas, building a happy world that never fails!\nWith a funky groovy whistle and a guitar rock shine,\nevery track you lay tells the world it's doing fine.\n\n[Outro]\nSo chuff along, you beautiful engine, let the whole world see —\nthe happy world you're building growing wild and free,\nguitar rock and stories, watch the whole world sing —\nwith Thomas and his friends, happiness is everything!",
+    "duration": 85,
+    "bpm": 115,
+    "key": "E Major",
+    "language": "en",
+    "format": "mp3",
+    "model": "acestep-v15-turbo",
+    "thinking": true
+  },
+  "engineFacts": {
+    "dit_model": "acestep-v15-turbo",
+    "lm_model": "acestep-5Hz-lm-1.7B",
+    "seed": "2266752916",
+    "metas": {
+      "bpm": 115,
+      "duration": 85,
+      "genres": "N/A",
+      "keyscale": "E Major",
+      "timesignature": "4",
+      "prompt": "funky groovy guitar rock, electric guitar riffs, groovy bassline, playful upbeat rock, celebratory",
+      "lyrics": "[Verse 1]\nChuffing down the track on the island of Sodor,\na little blue engine with a heart of gold,\nhe don't just haul the freight — he hauls the dreams you harbor,\nturning every journey into stories to be told.\n\n[Chorus]\nOh Thomas, builder of stories, rocker of the rails!\nOh Thomas, building a happy world that never fails!\nWith a funky groovy whistle and a guitar rock shine,\nevery track you lay tells the world it's doing fine.\n\n[Verse 2]\nHe builds with LEGO bricks and a Minecraft world so bold,\na creative crew of friends where every story grows,\na creeper, a brick, a buddy — chapters in the sun,\ntogether they're constructing joy, and the fun's never done.\n\n[Chorus]\nOh Thomas, builder of stories, rocker of the rails!\nOh Thomas, building a happy world that never fails!\nWith a funky groovy whistle and a guitar rock shine,\nevery track you lay tells the world it's doing fine.\n\n[Outro]\nSo chuff along, you beautiful engine, let the whole world see —\nthe happy world you're building growing wild and free,\nguitar rock and stories, watch the whole world sing —\nwith Thomas and his friends, happiness is everything!"
+    }
+  }
+}

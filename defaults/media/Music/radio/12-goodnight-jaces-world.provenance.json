@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T03:59:55.945Z",
+  "song": "/media/me/developer/home/trainworld/music/12-goodnight-jaces-world.mp3",
+  "sha256": "a56c75f363991a75e4fb28db5ec2b74742eab4d66782f98e2e7ef340d8e6b49e",
+  "prompt": "gentle lullaby music box folk, soft piano, twinkling glockenspiel, calming bedtime vocals, dreamy, peaceful",
+  "lyrics": "[Verse 1]\nThe toys are resting now, the blocks are stacked away,\nthe trains are in the station and the learning day\nis done, and Jackie's whispering a soft goodnight,\nwhile Alec's gentle hand and Uncle Lee's a purple light.\n\n[Chorus]\nGoodnight, Jace's world, the stars are starting to shine,\ngoodnight to everyone you love, and yours, and mine,\nclose your eyes, you're safe and you're so loved,\ntomorrow's a new adventure, dreamed above.\n\n[Verse 2]\nSo rest your little head — the day was big and best,\nthe family and the fun will keep you while you rest,\nand when you wake, the world will start again,\nbut goodnight, goodnight, Jace — we'll love you till the end.\n\n[Chorus]\nGoodnight, Jace's world, the stars are starting to shine,\ngoodnight to everyone you love, and yours, and mine,\nclose your eyes, you're safe and you're so loved,\ntomorrow's a new adventure, dreamed above.\n\n[Outro]\nSo sleep, sweet Jace, the night is soft and deep —\nour family's a lullaby, and we're close by to keep.",
+  "options": {
+    "prompt": "gentle lullaby music box folk, soft piano, twinkling glockenspiel, calming bedtime vocals, dreamy, peaceful",
+    "lyrics": "[Verse 1]\nThe toys are resting now, the blocks are stacked away,\nthe trains are in the station and the learning day\nis done, and Jackie's whispering a soft goodnight,\nwhile Alec's gentle hand and Uncle Lee's a purple light.\n\n[Chorus]\nGoodnight, Jace's world, the stars are starting to shine,\ngoodnight to everyone you love, and yours, and mine,\nclose your eyes, you're safe and you're so loved,\ntomorrow's a new adventure, dreamed above.\n\n[Verse 2]\nSo rest your little head — the day was big and best,\nthe family and the fun will keep you while you rest,\nand when you wake, the world will start again,\nbut goodnight, goodnight, Jace — we'll love you till the end.\n\n[Chorus]\nGoodnight, Jace's world, the stars are starting to shine,\ngoodnight to everyone you love, and yours, and mine,\nclose your eyes, you're safe and you're so loved,\ntomorrow's a new adventure, dreamed above.\n\n[Outro]\nSo sleep, sweet Jace, the night is soft and deep —\nour family's a lullaby, and we're close by to keep.",
+    "duration": 75,
+    "bpm": 68,
+    "key": "F Major",
+    "language": "en",
+    "format": "mp3",
+    "model": "acestep-v15-turbo",
+    "thinking": true
+  },
+  "engineFacts": {
+    "dit_model": "acestep-v15-turbo",
+    "lm_model": "acestep-5Hz-lm-1.7B",
+    "seed": "3530844396",
+    "metas": {
+      "bpm": 68,
+      "duration": 75,
+      "genres": "N/A",
+      "keyscale": "F Major",
+      "timesignature": "2",
+      "prompt": "gentle lullaby music box folk, soft piano, twinkling glockenspiel, calming bedtime vocals, dreamy, peaceful",
+      "lyrics": "[Verse 1]\nThe toys are resting now, the blocks are stacked away,\nthe trains are in the station and the learning day\nis done, and Jackie's whispering a soft goodnight,\nwhile Alec's gentle hand and Uncle Lee's a purple light.\n\n[Chorus]\nGoodnight, Jace's world, the stars are starting to shine,\ngoodnight to everyone you love, and yours, and mine,\nclose your eyes, you're safe and you're so loved,\ntomorrow's a new adventure, dreamed above.\n\n[Verse 2]\nSo rest your little head — the day was big and best,\nthe family and the fun will keep you while you rest,\nand when you wake, the world will start again,\nbut goodnight, goodnight, Jace — we'll love you till the end.\n\n[Chorus]\nGoodnight, Jace's world, the stars are starting to shine,\ngoodnight to everyone you love, and yours, and mine,\nclose your eyes, you're safe and you're so loved,\ntomorrow's a new adventure, dreamed above.\n\n[Outro]\nSo sleep, sweet Jace, the night is soft and deep —\nour family's a lullaby, and we're close by to keep."
+    }
+  }
+}

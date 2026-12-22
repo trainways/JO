@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T03:45:17.335Z",
+  "song": "/media/me/developer/home/trainworld/music/04-chugga-funk.mp3",
+  "sha256": "61837c70265371cc9c8630f682582a22baac1aefcd599ea0e5683fbbcbcbbc9a",
+  "prompt": "funky groovy reggae funk, wah guitar, deep bassline, tight drums, playful celebratory feel-good",
+  "lyrics": "[Verse 1]\nMidnight on the midnight line, the wheels go click-clack,\nJace's on the groove deck, got his funk on his back,\nthe piston's on the one, the whistle on the two,\nevery axle is a bassline pushing something new.\n\n[Chorus]\nChugga-choo-cha, ride the funky rail,\nJace's on the beat and the rhythm will not fail,\nchugga-choo-choo, on a groovy trail,\nthe whole train world is dancing, do the chugga funk without fail.\n\n[Verse 2]\nWah-wah on the whistle, hi-hat on the hill,\nthe conductor's in the cut and he's keeping it upskill,\na hundred wagons wiggling to a bassline so thick,\nJace's got the funk engine, and the rails are just a trick.\n\n[Chorus]\nChugga-choo-cha, ride the funky rail,\nJace's on the beat and the rhythm will not fail,\nchugga-choo-choo, on a groovy trail,\nthe whole train world is dancing, do the chugga funk without fail.\n\n[Outro]\nSo keep it on the rails, let the bassline speak —\nJace's funky train is rolling, and the groove is unique.",
+  "options": {
+    "prompt": "funky groovy reggae funk, wah guitar, deep bassline, tight drums, playful celebratory feel-good",
+    "lyrics": "[Verse 1]\nMidnight on the midnight line, the wheels go click-clack,\nJace's on the groove deck, got his funk on his back,\nthe piston's on the one, the whistle on the two,\nevery axle is a bassline pushing something new.\n\n[Chorus]\nChugga-choo-cha, ride the funky rail,\nJace's on the beat and the rhythm will not fail,\nchugga-choo-choo, on a groovy trail,\nthe whole train world is dancing, do the chugga funk without fail.\n\n[Verse 2]\nWah-wah on the whistle, hi-hat on the hill,\nthe conductor's in the cut and he's keeping it upskill,\na hundred wagons wiggling to a bassline so thick,\nJace's got the funk engine, and the rails are just a trick.\n\n[Chorus]\nChugga-choo-cha, ride the funky rail,\nJace's on the beat and the rhythm will not fail,\nchugga-choo-choo, on a groovy trail,\nthe whole train world is dancing, do the chugga funk without fail.\n\n[Outro]\nSo keep it on the rails, let the bassline speak —\nJace's funky train is rolling, and the groove is unique.",
+    "duration": 80,
+    "bpm": 100,
+    "key": "E Minor",
+    "language": "en",
+    "format": "mp3",
+    "model": "acestep-v15-turbo",
+    "thinking": true
+  },
+  "engineFacts": {
+    "dit_model": "acestep-v15-turbo",
+    "lm_model": "acestep-5Hz-lm-1.7B",
+    "seed": "2073954308",
+    "metas": {
+      "bpm": 100,
+      "duration": 80,
+      "genres": "N/A",
+      "keyscale": "E Minor",
+      "timesignature": "4",
+      "prompt": "funky groovy reggae funk, wah guitar, deep bassline, tight drums, playful celebratory feel-good",
+      "lyrics": "[Verse 1]\nMidnight on the midnight line, the wheels go click-clack,\nJace's on the groove deck, got his funk on his back,\nthe piston's on the one, the whistle on the two,\nevery axle is a bassline pushing something new.\n\n[Chorus]\nChugga-choo-cha, ride the funky rail,\nJace's on the beat and the rhythm will not fail,\nchugga-choo-choo, on a groovy trail,\nthe whole train world is dancing, do the chugga funk without fail.\n\n[Verse 2]\nWah-wah on the whistle, hi-hat on the hill,\nthe conductor's in the cut and he's keeping it upskill,\na hundred wagons wiggling to a bassline so thick,\nJace's got the funk engine, and the rails are just a trick.\n\n[Chorus]\nChugga-choo-cha, ride the funky rail,\nJace's on the beat and the rhythm will not fail,\nchugga-choo-choo, on a groovy trail,\nthe whole train world is dancing, do the chugga funk without fail.\n\n[Outro]\nSo keep it on the rails, let the bassline speak —\nJace's funky train is rolling, and the groove is unique."
+    }
+  }
+}

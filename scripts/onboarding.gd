@@ -83,6 +83,70 @@ static func needs_onboarding() -> bool:
 static func jo_home_missing() -> bool:
 	return AppPaths.jo_dir().is_empty()
 
+## --- bundled content seeding ------------------------------------------------
+
+## Copy the packaged starter content (skills, music, pictures) into a home so
+## a fresh install arrives populated instead of with empty folders. Idempotent:
+## only MISSING files are copied — existing user files always win. Called at
+## startup (before skills load), so homes onboarded before the content was
+## packaged are repaired on the next launch too.
+static func seed_bundled_content(home: String, config_mgr = null) -> void:
+	if home.is_empty() or not DirAccess.dir_exists_absolute(home):
+		return
+	var skills_dest := home.path_join("skills")
+	var music_dest := home.path_join("Music")
+	var pics_dest := home.path_join("Pictures")
+	var hist_dest := home.path_join("history")
+	if config_mgr != null:
+		skills_dest = config_mgr.get_skills_path()
+		var folders: Variant = config_mgr.get_setting("folders", {})
+		if folders is Dictionary:
+			music_dest = config_mgr.resolve_folder(String(folders.get("audio", "./Music")))
+			pics_dest = config_mgr.resolve_folder(String(folders.get("image", "./Pictures")))
+			hist_dest = config_mgr.resolve_folder(String(folders.get("history", "./history")))
+	DirAccess.make_dir_recursive_absolute(hist_dest)
+	# The starter bundle lives under defaults/ — a scannable, exportable
+	# res:// location (dot-directories like .jo are never packaged by the
+	# exporter, so the bundle must not live there).
+	_seed_copy_dir("res://defaults/skills", skills_dest)
+	_seed_copy_dir("res://defaults/media/Music", music_dest)
+	_seed_copy_dir("res://defaults/media/Pictures", pics_dest)
+
+## Recursively copy every file from a res:// folder into a destination that
+## may live on disk. Only missing files are written; folders are created as
+## needed. Bundled media carries a ".pkg" marker suffix (it defeats Godot's
+## importer so the raw file exports — see seed_bundled_content); the home gets
+## the real filename. Returns the number of files copied.
+static func _seed_copy_dir(src_dir: String, dest_dir: String) -> int:
+	var src := DirAccess.open(src_dir)
+	if src == null:
+		return 0
+	DirAccess.make_dir_recursive_absolute(dest_dir)
+	var copied := 0
+	if src.list_dir_begin() != OK:
+		return 0
+	var entry := src.get_next()
+	while entry != "":
+		var src_path := src_dir.path_join(entry)
+		var dest_path := dest_dir.path_join(entry.trim_suffix(".pkg"))
+		if src.current_is_dir():
+			copied += _seed_copy_dir(src_path, dest_path)
+		elif entry.ends_with(".import"):
+			pass # stale import metadata is never seeded
+		elif not FileAccess.file_exists(dest_path):
+			var in_f := FileAccess.open(src_path, FileAccess.READ)
+			var out_f := FileAccess.open(dest_path, FileAccess.WRITE)
+			if in_f != null and out_f != null:
+				out_f.store_buffer(in_f.get_buffer(in_f.get_length()))
+				copied += 1
+			if in_f != null:
+				in_f.close()
+			if out_f != null:
+				out_f.close()
+		entry = src.get_next()
+	src.list_dir_end()
+	return copied
+
 ## --- tool document ----------------------------------------------------------
 
 static func _doc_fail(error: String) -> Dictionary:

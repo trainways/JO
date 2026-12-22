@@ -406,7 +406,7 @@
   "web.back": "Back",
   "web.forward": "Forward",
   "web.reload": "Reload",
-  "web.go": "Go",
+  "web.blocked": "That site isn't on the list.",
   "web.close": "Close browser",
   "ui.tab_models": "🧊 Models",
   "ui.tab_gallery": "🖼 Gallery",

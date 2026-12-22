@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T03:59:17.409Z",
+  "song": "/media/me/developer/home/trainworld/music/10-every-day-learning.mp3",
+  "sha256": "3b1e2d1e4004143f83ba37f96450c0f8960500044346b3f28ede563a1c499ba2",
+  "prompt": "upbeat educational pop marching band, snare drum, bright brass, cheerful kids choir, sunny happy",
+  "lyrics": "[Verse 1]\nOpen up your eyes, there's a world to know,\nevery day's a learning day — let your curiosity grow,\nABCs and how the bumblebee goes bloom,\ncounting up the wonders hiding in your room.\n\n[Chorus]\nEvery day's a learning day, every day's a chance,\nto read a brand-new book and take a brand-new dance,\nJace's got a question and the world's the school,\nevery day's a learning day — that's the golden rule.\n\n[Verse 2]\nWhy the sky is blue and how the trains all run,\nwhat makes a flower grow and what makes the sun,\nevery \"why\"'s a doorway and every answer is a key,\nJace's learning something new — and it's easy as can be.\n\n[Chorus]\nEvery day's a learning day, every day's a chance,\nto read a brand-new book and take a brand-new dance,\nJace's got a question and the world's the school,\nevery day's a learning day — that's the golden rule.\n\n[Outro]\nSo ask away, keep reaching, there's no such thing as \"too late\" —\nevery day's a learning day, and learning's worth the wait.",
+  "options": {
+    "prompt": "upbeat educational pop marching band, snare drum, bright brass, cheerful kids choir, sunny happy",
+    "lyrics": "[Verse 1]\nOpen up your eyes, there's a world to know,\nevery day's a learning day — let your curiosity grow,\nABCs and how the bumblebee goes bloom,\ncounting up the wonders hiding in your room.\n\n[Chorus]\nEvery day's a learning day, every day's a chance,\nto read a brand-new book and take a brand-new dance,\nJace's got a question and the world's the school,\nevery day's a learning day — that's the golden rule.\n\n[Verse 2]\nWhy the sky is blue and how the trains all run,\nwhat makes a flower grow and what makes the sun,\nevery \"why\"'s a doorway and every answer is a key,\nJace's learning something new — and it's easy as can be.\n\n[Chorus]\nEvery day's a learning day, every day's a chance,\nto read a brand-new book and take a brand-new dance,\nJace's got a question and the world's the school,\nevery day's a learning day — that's the golden rule.\n\n[Outro]\nSo ask away, keep reaching, there's no such thing as \"too late\" —\nevery day's a learning day, and learning's worth the wait.",
+    "duration": 80,
+    "bpm": 126,
+    "key": "C Major",
+    "language": "en",
+    "format": "mp3",
+    "model": "acestep-v15-turbo",
+    "thinking": true
+  },
+  "engineFacts": {
+    "dit_model": "acestep-v15-turbo",
+    "lm_model": "acestep-5Hz-lm-1.7B",
+    "seed": "562406521",
+    "metas": {
+      "bpm": 126,
+      "duration": 80,
+      "genres": "N/A",
+      "keyscale": "C Major",
+      "timesignature": "4",
+      "prompt": "upbeat educational pop marching band, snare drum, bright brass, cheerful kids choir, sunny happy",
+      "lyrics": "[Verse 1]\nOpen up your eyes, there's a world to know,\nevery day's a learning day — let your curiosity grow,\nABCs and how the bumblebee goes bloom,\ncounting up the wonders hiding in your room.\n\n[Chorus]\nEvery day's a learning day, every day's a chance,\nto read a brand-new book and take a brand-new dance,\nJace's got a question and the world's the school,\nevery day's a learning day — that's the golden rule.\n\n[Verse 2]\nWhy the sky is blue and how the trains all run,\nwhat makes a flower grow and what makes the sun,\nevery \"why\"'s a doorway and every answer is a key,\nJace's learning something new — and it's easy as can be.\n\n[Chorus]\nEvery day's a learning day, every day's a chance,\nto read a brand-new book and take a brand-new dance,\nJace's got a question and the world's the school,\nevery day's a learning day — that's the golden rule.\n\n[Outro]\nSo ask away, keep reaching, there's no such thing as \"too late\" —\nevery day's a learning day, and learning's worth the wait."
+    }
+  }
+}

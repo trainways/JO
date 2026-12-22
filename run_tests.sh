@@ -72,6 +72,10 @@ run_gate "home args (--home / --name)" \
 	"$GODOT" --headless --path . --script res://test/home_args_probe.gd
 run_gate "auto-update" \
 	"$GODOT" --headless --path . res://test/auto_update_probe.tscn
+run_gate "home seeding" \
+	"$GODOT" --headless --path . --script res://test/seed_probe.gd
+run_gate "web browser whitelist" \
+	"$GODOT" --headless --path . --script res://test/web_browser_probe.gd
 
 # --- Node-scene gates (run via .tscn; they get_tree().quit(<code>)) ----------
 run_gate "e2e regression (UI)" \

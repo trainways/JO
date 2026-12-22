@@ -64,6 +64,11 @@ images:
 audio:
   - title: Thomas's Train Radio
     uri: trains.m3u
+models:
+  - title: Steam Train
+    uri: train_steam
+  - title: Freight Wagon
+    uri: wagon_freight
 ---
 
 # Trains, Trucks and Track

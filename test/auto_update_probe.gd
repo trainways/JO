@@ -11,11 +11,12 @@ const AutoUpdater := preload("res://scripts/auto_updater.gd")
 
 ## Keep in sync when adding checks: a script error mid-probe aborts the rest
 ## of it silently, which would otherwise run fewer checks and still exit 0.
-const EXPECTED_CHECKS := 29
+const EXPECTED_CHECKS := 30
 
 var _checks := 0
 var _failures := 0
 var _events: Array = []
+var _up_to_date := 0
 
 func _ready() -> void:
 	print("== auto update probe ==")
@@ -68,6 +69,7 @@ func _test_release_decisions() -> void:
 	up.setup(host, null)
 	up.update_available.connect(func(v: String) -> void: _events.append(["available", v]))
 	up.update_failed.connect(func(r: String) -> void: _events.append(["failed", r]))
+	up.up_to_date.connect(func() -> void: _up_to_date += 1)
 	var local := String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 
 	# 404 = no release has ever been published: silent, no user-visible failure.
@@ -77,6 +79,7 @@ func _test_release_decisions() -> void:
 	# Tag equal to the embedded version: silent (no update needed).
 	up._handle_release_info(200, ("{\"tag_name\": \"v%s\", \"assets\": []}" % local).to_utf8_buffer())
 	_check(_events.is_empty(), "tag equal to local version -> silent")
+	_check(_up_to_date == 1, "equal tag -> up_to_date emitted")
 
 	# A server error (non-200, not 404) falls back to the github.com Atom feed
 	# rather than dead-ending — the feed has no API rate limit. The feed fetch is

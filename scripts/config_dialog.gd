@@ -4,6 +4,7 @@ extends Window
 
 signal configuration_saved
 signal skill_installed(skill_id: String)
+signal check_updates_requested()
 
 const COLOR_BG := Color(0.05, 0.05, 0.06, 1.0)
 const COLOR_PANEL := Color(0.08, 0.08, 0.09, 1.0)
@@ -35,6 +36,7 @@ var _index_progress_bar: ProgressBar = null
 var _index_sync_button: Button = null
 var _index_delete_button: Button = null
 var _index_section_grid: GridContainer = null
+var _update_status_label: Label = null
 
 func setup(
 	config_mgr: RefCounted,
@@ -312,6 +314,26 @@ func _make_settings_section() -> Array:
 			break
 	_style_option_button(palette_kind)
 	grid.add_child(palette_kind)
+	
+	# Manual update check: the automatic check stays quiet on failure, so give
+	# the operator a way to ask explicitly and see the answer right here.
+	grid.add_child(_make_field_label(_tr("config.updates")))
+	var update_box := HBoxContainer.new()
+	update_box.add_theme_constant_override("separation", 10)
+	var check_updates_button := Button.new()
+	check_updates_button.text = _tr("config.check_updates")
+	check_updates_button.pressed.connect(func() -> void:
+		if _update_status_label != null:
+			_update_status_label.text = _tr("update.checking")
+		check_updates_requested.emit())
+	update_box.add_child(check_updates_button)
+	_update_status_label = Label.new()
+	_update_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_update_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_update_status_label.add_theme_font_size_override("font_size", 12)
+	_update_status_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
+	update_box.add_child(_update_status_label)
+	grid.add_child(update_box)
 	
 	# Technical settings (Technical tab, hidden behind the advanced toggle).
 	var simple_grid := grid
@@ -1802,6 +1824,11 @@ func _on_save_pressed() -> void:
 	hide()
 
 var _ui_built := false
+
+## Update the inline "Check for updates" result line (driven by the host).
+func set_update_check_status(text: String) -> void:
+	if _update_status_label != null:
+		_update_status_label.text = text
 
 func open_dialog() -> void:
 	if config_manager:

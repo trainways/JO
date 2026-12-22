@@ -21,6 +21,9 @@ extends RefCounted
 
 signal update_available(version: String)
 signal update_failed(kind: String)
+# The check completed and this build is already the newest — used by the
+# manual "Check for updates" button (the automatic check stays quiet).
+signal up_to_date()
 signal updating(step: String)
 # Live download progress: percent complete (0-100) + a rolling ETA in seconds
 # (-1 when it can't be estimated yet, e.g. before any bytes have arrived).
@@ -72,10 +75,10 @@ func setup(owner: Node, config_mgr: RefCounted = null) -> void:
 	owner.add_child(_http)
 	_http.request_completed.connect(_on_request_completed)
 
-func start() -> void:
+func start(force: bool = false) -> void:
 	if OS.has_feature("editor"):
 		return
-	if _config != null and not bool(_config.get_setting("auto_update", true)):
+	if not force and _config != null and not bool(_config.get_setting("auto_update", true)):
 		return
 	if _http == null or _owner == null:
 		return
@@ -139,6 +142,7 @@ func _handle_release_info(code: int, body: PackedByteArray) -> void:
 	var tag := String(parsed.get("tag_name", ""))
 	var local := String(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 	if tag.is_empty() or not _is_newer(tag, local):
+		up_to_date.emit()
 		return
 	var os_name := OS.get_name()
 	if not ASSET_BY_OS.has(os_name):
@@ -188,6 +192,7 @@ func _handle_feed(code: int, body: PackedByteArray) -> void:
 	if not _is_newer(tag, local):
 		# Already on (or ahead of) the newest release — nothing to do, stay quiet.
 		_stage = ""
+		up_to_date.emit()
 		return
 	var os_name := OS.get_name()
 	if not ASSET_BY_OS.has(os_name):

@@ -203,6 +203,7 @@ func _ready() -> void:
 	config_dialog.setup(config_manager, model_catalog, locale_manager, skills_manager, project_index)
 	config_dialog.configuration_saved.connect(_on_configuration_saved)
 	config_dialog.skill_installed.connect(_on_skill_installed_from_catalog)
+	config_dialog.check_updates_requested.connect(_on_check_updates_requested)
 	# Config dialog is added lazily on first open (see _on_config_button_pressed)
 	# so it never paints as a grey embedded/extra window at startup.
 	
@@ -3688,6 +3689,9 @@ var _update_modal: Node = null
 # and retried next launch, not shown as an alarming modal (the user may well be
 # on the latest version already, with nothing to update).
 var _update_announced := false
+# True while a manual "Check for updates" from the settings dialog is in
+# flight; its result is reported inline in the dialog instead of staying quiet.
+var _manual_update_check := false
 
 func _start_auto_updater() -> void:
 	if _update_modal == null:
@@ -3703,10 +3707,15 @@ func _start_auto_updater() -> void:
 		auto_updater.update_failed.connect(_on_update_failed)
 		auto_updater.update_progress.connect(_on_update_progress_data)
 		auto_updater.update_bytes_downloaded.connect(_on_update_progress_bytes)
+		auto_updater.up_to_date.connect(_on_up_to_date)
 	auto_updater.start()
 
 func _on_update_available(version: String) -> void:
 	_update_announced = true
+	if _manual_update_check:
+		_manual_update_check = false
+		if config_dialog != null:
+			config_dialog.set_update_check_status(_tr("update.available", [version]))
 	if _update_modal != null:
 		_update_modal.show_update(version)
 
@@ -3723,12 +3732,34 @@ func _on_update_progress_bytes(bytes: int) -> void:
 		_update_modal.set_bytes_downloaded(bytes)
 
 func _on_update_failed(kind: String) -> void:
+	if _manual_update_check:
+		_manual_update_check = false
+		if config_dialog != null:
+			config_dialog.set_update_check_status(_tr("update.checkfailed"))
 	# Only surface the modal when an update was actually found and the attempt
 	# failed. A failed launch check (couldn't reach GitHub) is logged by the
 	# updater and retried next launch — no alarming modal when there may be
 	# nothing to update anyway.
 	if _update_announced and _update_modal != null:
 		_update_modal.show_error(kind)
+
+func _on_up_to_date() -> void:
+	if _manual_update_check:
+		_manual_update_check = false
+		if config_dialog != null:
+			config_dialog.set_update_check_status(_tr("update.uptodate"))
+
+## The settings dialog's "Check for updates": runs the same check as launch
+## (API, then the Atom-feed fallback) but reports the result inline in the
+## dialog, so a failed check never leaves the operator guessing.
+func _on_check_updates_requested() -> void:
+	_manual_update_check = true
+	if config_dialog != null:
+		config_dialog.set_update_check_status(_tr("update.checking"))
+	if auto_updater == null:
+		_start_auto_updater()
+	else:
+		auto_updater.start(true)
 
 func _on_update_retry() -> void:
 	if auto_updater != null:

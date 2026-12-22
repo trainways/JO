@@ -40,4 +40,7 @@ _Composer / chrome cleanup — requested after Windows testing (v0.1.13)._
 - [ ] Skills interpolation: EVERY access of a skill (especially prompts) must
       go through the canonical SkillsManager interpolation, so a raw `${...}`
       can never reach a message bubble or the backend. Audit + fix.
-- [ ] Artefact tabs with nothing to display stay hidden (verify / re-fix).
+- [x] Artefact tabs with nothing to display stay hidden — `_refresh_viewer_tabs`
+      hides every tab whose `_has_tab_data` is false (About/markdown stays);
+      covered by the skill-conditional-tabs e2e (a skill that declares no models
+      hides the Models tab).

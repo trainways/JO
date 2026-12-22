@@ -72,11 +72,8 @@ const Onboarding := preload("res://scripts/onboarding.gd")
 @onready var attach_image_button: Button = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerIcons/AttachImageButton
 @onready var attach_file_dialog: FileDialog = $AttachFileDialog
 @onready var attach_image_dialog: FileDialog = $AttachImageDialog
-@onready var status_label: Label = $RootVBox/StatusBar/StatusHBox/StatusLabel
-@onready var shortcut_hint: Label = $RootVBox/StatusBar/StatusHBox/ShortcutHint
 @onready var conversation_panel: PanelContainer = $RootVBox/MainSplit/ChatVBox/ConversationPanel
 @onready var composer_panel: PanelContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel
-@onready var status_bar: PanelContainer = $RootVBox/StatusBar
 @onready var autocomplete_scroll: ScrollContainer = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/AutocompletePanel/AutocompleteScroll
 
 var config_manager: RefCounted = null
@@ -110,6 +107,14 @@ var _autocomplete_trigger: Dictionary = {}
 var _autocomplete_items: Array = []
 var _autocomplete_buttons: Array = []
 var _autocomplete_selected: int = 0
+# The composer placeholder IS the message area (the footer status bar is gone):
+# statuses, hints and errors all surface here. Empty restores the default hint.
+var _status_text := ""
+
+func _set_status(text: String) -> void:
+	_status_text = text
+	if prompt_text_edit != null:
+		prompt_text_edit.placeholder_text = text if not text.is_empty() else _tr("ui.composer_placeholder")
 var _history_session_menu: PopupMenu = null
 var _history_menu_session_id: String = ""
 var _history_archived_open: bool = false
@@ -284,18 +289,6 @@ func _apply_composer_styles() -> void:
 	composer_style.bg_color = Color(0.1, 0.1, 0.11, 1.0)
 	composer_panel.add_theme_stylebox_override("panel", composer_style)
 	
-	var status_style := StyleBoxFlat.new()
-	status_style.bg_color = Color(0.08, 0.08, 0.09, 1.0)
-	status_style.set_corner_radius_all(6)
-	status_style.content_margin_left = 8
-	status_style.content_margin_right = 8
-	status_style.content_margin_top = 4
-	status_style.content_margin_bottom = 4
-	status_bar.add_theme_stylebox_override("panel", status_style)
-	
-	status_label.add_theme_font_size_override("font_size", 12)
-	status_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
-	
 	# The build version floats in the bottom-right corner as a watermark: an
 	# overlay that never affects layout and never eats clicks (MOUSE_FILTER_IGNORE).
 	var version_label := Label.new()
@@ -314,8 +307,6 @@ func _apply_composer_styles() -> void:
 	version_label.offset_top = -30.0
 	version_label.offset_bottom = -10.0
 	add_child(version_label)
-	# The shortcut hint occupied this same corner — the version owns it now.
-	shortcut_hint.visible = false
 	
 	prompt_text_edit.add_theme_constant_override("line_spacing", 4)
 	messages_container.add_theme_constant_override("separation", 10)
@@ -434,8 +425,6 @@ func _configure_dock_layout() -> void:
 	custom_minimum_size = Vector2.ZERO
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	set_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_KEEP_SIZE)
-	shortcut_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	resized.connect(_on_dock_resized)
 	call_deferred("_on_dock_resized")
 
@@ -551,7 +540,6 @@ func _apply_locale() -> void:
 	attach_image_dialog.title = _tr("ui.attach_image_tooltip")
 	error_ok_button.text = _tr("ui.ok")
 	error_ok_button.pressed.connect(_hide_composer_error)
-	shortcut_hint.text = _tr("ui.shortcut_hint")
 	# Viewer header (pane titles come from the tabs — no per-pane eyebrows).
 	skills_dropdown.tooltip_text = _tr("ui.skill_tooltip")
 	viewer_toggle.tooltip_text = _tr("ui.artefacts_hide")
@@ -834,7 +822,7 @@ func _make_retry_button(payload: Dictionary) -> Button:
 	var retry_payload: Dictionary = payload.duplicate(true)
 	button.pressed.connect(func() -> void:
 		if _request_busy:
-			status_label.text = _tr("ui.retry_busy")
+			_set_status(_tr("ui.retry_busy"))
 			return
 		_retry_request(retry_payload)
 	)
@@ -1322,12 +1310,12 @@ func _build_request_payload(provider_id: String, api_prompt: String, options: Di
 
 func _retry_request(payload: Dictionary) -> void:
 	if payload.is_empty():
-		status_label.text = _tr("ui.retry_unavailable")
+		_set_status(_tr("ui.retry_unavailable"))
 		return
 	var provider_id: String = String(payload.get("provider_id", ""))
 	var api_prompt: String = String(payload.get("api_prompt", ""))
 	if provider_id.is_empty() or api_prompt.is_empty():
-		status_label.text = _tr("ui.retry_unavailable")
+		_set_status(_tr("ui.retry_unavailable"))
 		return
 	if chat_history and chat_history.has_method("remove_last_message"):
 		var removed: Dictionary = chat_history.remove_last_message()
@@ -1369,7 +1357,7 @@ func _on_send_button_pressed() -> void:
 		_cancel_current_request()
 		return
 	if prompt.is_empty() and _pending_attachments.is_empty():
-		status_label.text = _tr("ui.status_write_prompt")
+		_set_status(_tr("ui.status_write_prompt"))
 		return
 	if _handle_slash_command(prompt):
 		prompt_text_edit.clear()
@@ -1377,12 +1365,12 @@ func _on_send_button_pressed() -> void:
 	var provider_id: String = String(config_manager.get_active_model_selection().get("provider_id", ""))
 	var model_id: String = String(config_manager.get_active_model_selection().get("model_id", ""))
 	if provider_id.is_empty() or model_id.is_empty():
-		status_label.text = _tr("ui.status_enable_provider")
+		_set_status(_tr("ui.status_enable_provider"))
 		return
 	config_manager.set_active_model_selection(provider_id, model_id)
 	var image_count: int = ComposerAttachments.get_image_attachments(_pending_attachments).size()
 	if image_count > 0 and not _vision_enabled():
-		status_label.text = _tr("ui.vision_required_for_images")
+		_set_status(_tr("ui.vision_required_for_images"))
 		return
 	var attachments_copy: Array = _pending_attachments.duplicate(true)
 	var api_prompt: String = prompt
@@ -1426,7 +1414,7 @@ func _sync_request_ui_state() -> void:
 	var handler_busy: bool = ai_handler.is_busy() if ai_handler else false
 	_set_request_busy(handler_busy)
 	if not handler_busy:
-		status_label.text = ""
+		_set_status("")
 
 func _set_request_busy(busy: bool) -> void:
 	_request_busy = busy
@@ -1465,11 +1453,11 @@ func _update_action_bar_state() -> void:
 func _update_queue_status() -> void:
 	var queue_size: int = ai_handler.get_queue_size() if ai_handler else 0
 	if queue_size > 0 and _request_busy:
-		status_label.text = _tr("ui.status_busy_and_queued", [queue_size])
+		_set_status(_tr("ui.status_busy_and_queued", [queue_size]))
 	elif queue_size > 0:
-		status_label.text = _tr("ui.status_queued", [queue_size])
+		_set_status(_tr("ui.status_queued", [queue_size]))
 	elif not _request_busy:
-		status_label.text = ""
+		_set_status("")
 
 func _dispatch_queued_request(_user_prompt: String, _options: Dictionary) -> void:
 	_begin_assistant_message()
@@ -1481,7 +1469,7 @@ func _on_request_dequeued(user_prompt: String, options: Dictionary) -> void:
 
 func _on_query_started(provider_id: String) -> void:
 	_set_request_busy(true)
-	status_label.text = _tr("ui.status_querying", [config_manager.get_provider_label(provider_id)])
+	_set_status(_tr("ui.status_querying", [config_manager.get_provider_label(provider_id)]))
 	_show_assistant_status(_tr("ui.querying_model"), _tr("ui.waiting_provider"))
 
 func _on_agent_step_update(step: int, max_steps: int, summary: String) -> void:
@@ -1490,14 +1478,12 @@ func _on_agent_step_update(step: int, max_steps: int, summary: String) -> void:
 	var summary_text := _tr(summary)
 	if summary_text == summary:
 		summary_text = ""
-	status_label.text = _tr("ui.status_AI_step", [step, max_steps, summary_text])
+	_set_status(_tr("ui.status_AI_step", [step, max_steps, summary_text]))
 	_show_assistant_status(_tr("ui.AI_working"), summary_text, step, max_steps)
 
-func _on_agent_paused_for_user(question: String) -> void:
-	status_label.text = _tr("ui.AI_paused_status")
+func _on_agent_paused_for_user(_question: String) -> void:
+	_set_status(_tr("ui.AI_paused_status"))
 	prompt_text_edit.placeholder_text = _tr("ui.AI_paused_placeholder")
-	if not question.is_empty():
-		status_label.tooltip_text = question
 
 func _on_agent_log_updated(text: String, step: int, max_steps: int) -> void:
 	_current_request_is_agent = true
@@ -1517,7 +1503,7 @@ func _on_response_retry_attempt(attempt: int, max_attempts: int, reason: String)
 	var reason_text: String = _tr(reason_key)
 	if reason_text == reason_key:
 		reason_text = reason
-	status_label.text = _tr("ui.status_retry", [attempt, max_attempts, reason_text])
+	_set_status(_tr("ui.status_retry", [attempt, max_attempts, reason_text]))
 	_show_assistant_status(_tr("ui.retrying"), _tr("ui.status_retry", [attempt, max_attempts, reason_text]))
 	_set_request_busy(true)
 
@@ -1569,7 +1555,6 @@ func _on_query_completed(_success: bool, text: String) -> void:
 		_release_ui_after_terminal_event(_tr("ui.AI_paused_status"))
 	else:
 		prompt_text_edit.placeholder_text = _tr("ui.composer_placeholder")
-		status_label.tooltip_text = ""
 		_release_ui_after_terminal_event(_tr("ui.status_done"))
 	_sync_request_ui_state()
 
@@ -1615,7 +1600,7 @@ func _release_ui_after_terminal_event(idle_status: String) -> void:
 	var handler_busy: bool = ai_handler.is_busy() if ai_handler else false
 	_set_request_busy(queue_size > 0 or handler_busy)
 	if not _request_busy:
-		status_label.text = idle_status
+		_set_status(idle_status)
 	_update_queue_status()
 
 func _on_queue_updated(_queue_size: int) -> void:
@@ -2178,12 +2163,12 @@ func _handle_slash_command(prompt: String) -> bool:
 		"clear":
 			chat_history.clear_active_session()
 			clear_inputs()
-			status_label.text = _tr("ui.status_chat_cleared")
+			_set_status(_tr("ui.status_chat_cleared"))
 		"new":
 			chat_history.create_session(_tr("ui.new_chat_session"))
 			clear_inputs()
 			_refresh_history_ui()
-			status_label.text = _tr("ui.status_new_chat")
+			_set_status(_tr("ui.status_new_chat"))
 		"history":
 			var lines: PackedStringArray = [_tr("ui.saved_chats")]
 			for summary in chat_history.get_session_summaries():
@@ -2289,19 +2274,19 @@ func _make_attachment_chip(item: Dictionary, index: int) -> PanelContainer:
 
 func _register_attachment(result: Dictionary, require_image: bool = false) -> bool:
 	if not bool(result.get("ok", false)):
-		status_label.text = String(result.get("error", _tr("ui.attach_failed")))
+		_set_status(String(result.get("error", _tr("ui.attach_failed"))))
 		return false
 	if require_image and String(result.get("kind", "")) != "image":
-		status_label.text = _tr("ui.attach_not_image")
+		_set_status(_tr("ui.attach_not_image"))
 		return false
 	if not require_image and String(result.get("kind", "")) == "image":
 		if attach_image_button.disabled:
-			status_label.text = _tr("ui.vision_unsupported")
+			_set_status(_tr("ui.vision_unsupported"))
 			return false
 	var result_path: String = String(result.get("path", ""))
 	for existing in _pending_attachments:
 		if existing is Dictionary and String(existing.get("path", "")) == result_path:
-			status_label.text = _tr("ui.attach_duplicate")
+			_set_status(_tr("ui.attach_duplicate"))
 			return false
 	_pending_attachments.append(result)
 	_refresh_attachments_ui()
@@ -2312,12 +2297,12 @@ func _try_paste_clipboard_image() -> bool:
 	if clipboard_image == null or clipboard_image.is_empty():
 		return false
 	if attach_image_button.disabled:
-		status_label.text = _tr("ui.attach_paste_need_vision")
+		_set_status(_tr("ui.attach_paste_need_vision"))
 		return true
 	var result: Dictionary = ComposerAttachments.create_attachment_from_clipboard_image(clipboard_image)
 	if not _register_attachment(result, true):
 		return true
-	status_label.text = _tr("ui.attach_pasted")
+	_set_status(_tr("ui.attach_pasted"))
 	prompt_text_edit.grab_focus()
 	return true
 
@@ -2341,18 +2326,18 @@ func _clear_pending_attachments() -> void:
 
 func _add_attachment_from_path(path: String, as_image: bool) -> void:
 	if as_image and attach_image_button.disabled:
-		status_label.text = _tr("ui.vision_unsupported")
+		_set_status(_tr("ui.vision_unsupported"))
 		return
 	var result: Dictionary = ComposerAttachments.create_attachment_from_path(path)
 	if _register_attachment(result, as_image):
-		status_label.text = _tr("ui.attach_added")
+		_set_status(_tr("ui.attach_added"))
 
 func _on_attach_file_pressed() -> void:
 	attach_file_dialog.popup_centered_ratio(0.6)
 
 func _on_attach_image_pressed() -> void:
 	if attach_image_button.disabled:
-		status_label.text = _tr("ui.vision_unsupported")
+		_set_status(_tr("ui.vision_unsupported"))
 		return
 	attach_image_dialog.popup_centered_ratio(0.6)
 
@@ -2805,7 +2790,7 @@ func _activate_session(session_id: String) -> void:
 	if chat_history.set_active_session(session_id):
 		_restore_chat_from_history()
 		_refresh_history_ui()
-		status_label.text = _tr("ui.status_chat_loaded")
+		_set_status(_tr("ui.status_chat_loaded"))
 		history_popup.hide()
 
 func _toggle_session_pin(session_id: String, pinned: bool) -> void:
@@ -2834,7 +2819,7 @@ func _on_history_session_menu_id(menu_id: int) -> void:
 			if chat_history.clear_session_messages(_history_menu_session_id):
 				if chat_history.active_session_id == _history_menu_session_id:
 					_clear_conversation()
-					status_label.text = _tr("ui.status_chat_cleared")
+					_set_status(_tr("ui.status_chat_cleared"))
 				_refresh_history_ui()
 		1:
 			_prompt_delete_session(_history_menu_session_id)
@@ -2913,9 +2898,9 @@ func _execute_delete_sessions(session_ids: Array) -> void:
 	if active_before in session_ids or chat_history.active_session_id != active_before:
 		_restore_chat_from_history()
 	if removed == 1:
-		status_label.text = _tr("ui.status_chat_deleted")
+		_set_status(_tr("ui.status_chat_deleted"))
 	else:
-		status_label.text = _tr("ui.status_chats_deleted", [removed])
+		_set_status(_tr("ui.status_chats_deleted", [removed]))
 	_refresh_history_ui()
 	if history_popup.visible:
 		_clear_history_selection()
@@ -3038,7 +3023,7 @@ func _on_history_bulk_archive_pressed() -> void:
 				break
 	if active_changed:
 		_restore_chat_from_history()
-	status_label.text = _tr("ui.status_chats_unarchived", [changed]) if not archived else _tr("ui.status_chats_archived", [changed])
+	_set_status(_tr("ui.status_chats_unarchived", [changed]) if not archived else _tr("ui.status_chats_archived", [changed]))
 	_refresh_history_ui()
 	_clear_history_selection()
 
@@ -3076,7 +3061,7 @@ func _on_new_agent_pressed() -> void:
 	prompt_text_edit.clear()
 	_hide_autocomplete()
 	_refresh_history_ui()
-	status_label.text = _tr("ui.status_AI_replaced") if replace else _tr("ui.status_new_chat")
+	_set_status(_tr("ui.status_AI_replaced") if replace else _tr("ui.status_new_chat"))
 	history_popup.hide()
 
 func _on_more_menu_id(menu_id: int) -> void:
@@ -3092,7 +3077,7 @@ func _on_clear_current_chat() -> void:
 	chat_history.clear_active_session()
 	_clear_conversation()
 	_refresh_history_ui()
-	status_label.text = _tr("ui.status_chat_cleared")
+	_set_status(_tr("ui.status_chat_cleared"))
 
 func _on_delete_pressed() -> void:
 	_prompt_delete_active_chat()
@@ -3128,7 +3113,7 @@ func _on_configuration_saved() -> void:
 		locale_manager.reload_locale()
 	_apply_locale()
 	_update_history_popup_styles()
-	status_label.text = _tr("ui.status_config_saved")
+	_set_status(_tr("ui.status_config_saved"))
 
 func _on_vision_toggled(_enabled: bool) -> void:
 	# The vision toggle UI is gone; vision follows the enable_vision setting and
@@ -3166,16 +3151,16 @@ func _update_capability_toggles() -> void:
 	_refresh_attachments_ui()
 
 func _on_model_refresh_started() -> void:
-	status_label.text = _tr("ui.status_loading_models")
+	_set_status(_tr("ui.status_loading_models"))
 
 func _on_model_refresh_finished() -> void:
 	var reachable_now: bool = model_catalog != null and model_catalog.any_provider_reachable()
 	if not reachable_now:
 		# Honest footer while the server is away: chat is paused, but the
 		# artefacts, history and skills all keep working.
-		status_label.text = _tr("ui.status_server_offline")
-	elif status_label.text == _tr("ui.status_loading_models"):
-		status_label.text = ""
+		_set_status(_tr("ui.status_server_offline"))
+	elif _status_text == _tr("ui.status_loading_models"):
+		_set_status("")
 	_update_composer_availability()
 
 ## The composer is only useful with a reachable server: hide the text area (and
@@ -3189,8 +3174,8 @@ func _update_composer_availability() -> void:
 		send_button.visible = reachable
 
 func _on_model_catalog_updated(_entries: Array) -> void:
-	if model_catalog.get_entries().size() > 0 and status_label.text == _tr("ui.status_loading_models"):
-		status_label.text = ""
+	if model_catalog.get_entries().size() > 0 and _status_text == _tr("ui.status_loading_models"):
+		_set_status("")
 
 func _connect_index_status_signals() -> void:
 	if project_index == null:
@@ -3201,14 +3186,14 @@ func _connect_index_status_signals() -> void:
 		project_index.sync_finished.connect(_on_index_sync_finished)
 
 func _on_index_sync_started() -> void:
-	if status_label and not _request_busy:
-		status_label.text = _tr("ui.index_syncing")
+	if not _request_busy:
+		_set_status(_tr("ui.index_syncing"))
 
 func _on_index_sync_finished(success: bool, _summary: Dictionary) -> void:
 	if mention_resolver:
 		mention_resolver.rebuild_index()
-	if status_label and not _request_busy:
-		status_label.text = _tr("ui.index_ready") if success else _tr("ui.index_sync_failed")
+	if not _request_busy:
+		_set_status(_tr("ui.index_ready") if success else _tr("ui.index_sync_failed"))
 
 # --- skills ------------------------------------------------------------------
 
@@ -4746,8 +4731,7 @@ func _run_skill_call(kind: String, is_greeting: bool) -> void:
 	var provider_id: String = String(config_manager.get_active_model_selection().get("provider_id", ""))
 	var model_id: String = String(config_manager.get_active_model_selection().get("model_id", ""))
 	if provider_id.is_empty():
-		if status_label != null:
-			status_label.text = _tr("ui.status_enable_provider")
+		_set_status(_tr("ui.status_enable_provider"))
 		_run_next_bootstrap()
 		return
 	var prompt := ""
@@ -5586,7 +5570,7 @@ func initialize_ui() -> void:
 	_setup_voice_ui()
 	setup_skills_dropdown()
 	_update_capability_toggles()
-	status_label.text = _tr("ui.status_loading_models")
+	_set_status(_tr("ui.status_loading_models"))
 	send_button.pressed.connect(_on_send_button_pressed)
 	attach_file_button.pressed.connect(_on_attach_file_pressed)
 	attach_image_button.pressed.connect(_on_attach_image_pressed)
@@ -5647,7 +5631,7 @@ func _stop_send_busy() -> void:
 
 func _on_send_timeout() -> void:
 	if _request_busy:
-		status_label.text = _tr("ui.status_timed_out")
+		_set_status(_tr("ui.status_timed_out"))
 
 var _send_timeout_timer: Timer = null
 

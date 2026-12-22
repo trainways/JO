@@ -463,28 +463,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 color = Color(1, 1, 1, 0.08)
 
-[node name="StatusBar" type="PanelContainer" parent="RootVBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 8
-
-[node name="StatusHBox" type="HBoxContainer" parent="RootVBox/StatusBar"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="StatusLabel" type="Label" parent="RootVBox/StatusBar/StatusHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.0
-clip_text = true
-text = ""
-
-[node name="ShortcutHint" type="Label" parent="RootVBox/StatusBar/StatusHBox"]
-layout_mode = 2
-clip_text = true
-text = ""
-
 [node name="HistoryPopup" type="PopupPanel" parent="."]
 size = Vector2i(320, 380)
 

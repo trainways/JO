@@ -2662,11 +2662,6 @@ func _make_history_action_button(label_text: String, tooltip: String) -> Button:
 	button.add_theme_color_override("font_color", Color(0.65, 0.68, 0.74, 1.0))
 	return button
 
-func _truncate_history_title(title: String) -> String:
-	if title.length() <= 34:
-		return title
-	return title.substr(0, 31) + "..."
-
 func _is_same_day(timestamp: int, reference_timestamp: int) -> bool:
 	var a: Dictionary = Time.get_datetime_dict_from_unix_time(timestamp)
 	var b: Dictionary = Time.get_datetime_dict_from_unix_time(reference_timestamp)
@@ -3117,14 +3112,6 @@ func setup_skills_dropdown() -> void:
 
 ## Trim a skill label for the slim top-bar dropdown (full name lives on the
 ## tooltip). Keeps it to a compact width without losing the identify at a glance.
-const SKILL_LABEL_MAX := 16
-
-func _slim_skill_label(label: String) -> String:
-	var s := label.strip_edges()
-	if s.length() <= SKILL_LABEL_MAX:
-		return s
-	return s.left(SKILL_LABEL_MAX - 1).strip_edges() + "…"
-
 func _on_skill_selected(index: int) -> void:
 	var skill_id: String = String(skills_dropdown.get_item_metadata(index))
 	skills_manager.set_active_skill(skill_id)
@@ -3420,9 +3407,6 @@ func _render_actions_pane() -> void:
 	if actions_text == null:
 		return
 	actions_text.text = _tool_log_text
-
-func _extract_final_summary(text: String) -> String:
-	return text
 
 func _render_markdown_pane() -> void:
 	if markdown_text == null:

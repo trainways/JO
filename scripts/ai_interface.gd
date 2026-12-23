@@ -204,6 +204,8 @@ func _ready() -> void:
 	
 	chat_history = preload("res://scripts/chat_history.gd").new()
 	chat_history.set_history_dir(_history_store_dir())
+	# New sessions and the startup recall are filed under the active skill.
+	chat_history.current_skill = skills_manager.active_skill_id if skills_manager != null else ""
 	chat_history.load_history()
 	mention_resolver = preload("res://scripts/mention_resolver.gd").new()
 	mention_resolver.setup(project_context, skills_manager, project_index)
@@ -2522,8 +2524,13 @@ func _make_history_row(summary: Dictionary) -> PanelContainer:
 		desc_label.add_theme_font_size_override("font_size", 16)
 		desc_label.add_theme_color_override("font_color", Color(0.78, 0.81, 0.88, 1.0))
 		left.add_child(desc_label)
+	var skill_id := String(summary.get("skill", ""))
+	var skill_text := ""
+	if not skill_id.is_empty() and skills_manager != null:
+		skill_text = skills_manager.get_skill_label(skill_id)
 	var meta_label := Label.new()
-	meta_label.text = _format_history_meta(int(summary.get("updated_at", 0)))
+	var meta_text := _format_history_meta(int(summary.get("updated_at", 0)))
+	meta_label.text = (skill_text + "  ·  " + meta_text) if not skill_text.is_empty() else meta_text
 	meta_label.add_theme_font_size_override("font_size", 13)
 	meta_label.add_theme_color_override("font_color", Color(0.55, 0.58, 0.64, 1.0))
 	left.add_child(meta_label)
@@ -4917,6 +4924,14 @@ func _persist_context_summary(title: String, description: String, about: String 
 		chat_history.set_active_session_meta(title, description)
 
 func _bootstrap_skill_change() -> void:
+	# Per-skill conversation: recall this skill's most recent chat and continue
+	# it ("follow on"); a skill with no history yet starts a fresh session.
+	chat_history.current_skill = skills_manager.active_skill_id
+	var recalled_id: String = chat_history.recall_latest_for_skill(skills_manager.active_skill_id)
+	var continuing: bool = not recalled_id.is_empty()
+	if not continuing:
+		chat_history.create_session("New chat", skills_manager.active_skill_id)
+	_restore_chat_from_history()
 	_drop_skill_media()
 	_reset_viewer_artifacts()
 	_apply_skill_media()
@@ -4925,11 +4940,12 @@ func _bootstrap_skill_change() -> void:
 	# generates — never blank it before the replacement arrives.
 	_set_about_loading(true)
 	_refresh_viewer()
-	# Changing skill re-triggers the greeting (the new skill's greetings
-	# messages) and regenerates the about pane.
-	_greeting_active = true
+	# A recalled chat already has its conversation — don't re-greet over it.
+	# A fresh session gets the new skill's greeting.
+	_greeting_active = not continuing
 	_bootstrap_queue.clear()
-	_bootstrap_queue.append({"kind": "greeting"})
+	if not continuing:
+		_bootstrap_queue.append({"kind": "greeting"})
 	var front := _active_skill_front()
 	var about: Variant = front.get("about", [])
 	if about is Array and not about.is_empty():
@@ -5320,12 +5336,13 @@ func _move_skills_to_topbar() -> void:
 		# so the artefact tabs sit at the very top of the pane.
 		old_parent.visible = false
 	header.add_child(skills_dropdown)
-	# Sit right after the context name badge.
-	var name_idx := header.find_child("ContextNameLabel", true, false)
-	if name_idx != null:
-		header.move_child(skills_dropdown, name_idx.get_index() + 1)
+	# Sit just before the History button (right column), so the conversation
+	# title follows the name badge and the dropdown lives beside history.
+	var hist_idx := header.find_child("HistoryButton", true, false)
+	if hist_idx != null:
+		header.move_child(skills_dropdown, hist_idx.get_index())
 	else:
-		header.move_child(skills_dropdown, 0)
+		header.add_child(skills_dropdown)
 
 func _apply_theme() -> void:
 	if config_manager == null:
@@ -5449,6 +5466,15 @@ func initialize_ui() -> void:
 	history_button.pressed.connect(_toggle_history_popup)
 	# Clicking the top-bar title also opens the history selector.
 	conversation_title.pressed.connect(_toggle_history_popup)
+	# The JO name badge opens history too (same as the title).
+	if context_name_label != null:
+		context_name_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		context_name_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		context_name_label.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton:
+				var mb := event as InputEventMouseButton
+				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+					_toggle_history_popup())
 	artefacts_button.pressed.connect(_toggle_viewer)
 	delete_button.pressed.connect(_on_delete_pressed)
 	skills_dropdown.item_selected.connect(_on_skill_selected)

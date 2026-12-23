@@ -4,11 +4,12 @@ extends RefCounted
 
 const MAX_SESSIONS := 40
 const MAX_MESSAGES := 150
-# Legacy single-file store, migrated once into history_dir (see _migrate_legacy_store).
-const LEGACY_PATH := "user://ai_assistant_plugin/chat_history.json"
 
 var sessions: Array = []
 var active_session_id: String = ""
+# The skill whose conversation is active (set by the host before load_history and
+# on every skill change). New sessions and the startup recall are filed under it.
+var current_skill := ""
 # Canonical store: one JSON file per conversation under this dir (set by the host
 # via set_history_dir before load_history). Empty disables persistence.
 var history_dir := ""
@@ -21,33 +22,63 @@ func set_history_dir(dir: String) -> void:
 func load_history() -> void:
 	sessions = []
 	active_session_id = ""
-	_migrate_legacy_store()
 	if history_dir.is_empty():
 		create_session("New chat")
 		return
-	var dir := DirAccess.open(history_dir)
-	if dir == null:
+	# Per-skill store: each subdirectory of history_dir holds one skill's
+	# conversations (<history_dir>/<skill>/<id>.json). Flat legacy files are
+	# deliberately not read — the store starts fresh under skills.
+	var root := DirAccess.open(history_dir)
+	if root == null:
 		create_session("New chat")
+		return
+	root.list_dir_begin()
+	var entry := root.get_next()
+	while entry != "":
+		if root.current_is_dir():
+			_load_skill_sessions(history_dir.path_join(entry), entry)
+		entry = root.get_next()
+	root.list_dir_end()
+	if sessions.is_empty():
+		create_session("New chat")
+	else:
+		active_session_id = _pick_initial_active()
+
+## Read one skill folder's conversation files, tagging each with its skill.
+func _load_skill_sessions(skill_dir: String, skill_id: String) -> void:
+	var dir := DirAccess.open(skill_dir)
+	if dir == null:
 		return
 	dir.list_dir_begin()
 	var entry := dir.get_next()
 	while entry != "":
 		if not dir.current_is_dir() and entry.ends_with(".json"):
-			var session := _read_session_file(history_dir.path_join(entry))
+			var session := _read_session_file(skill_dir.path_join(entry))
 			if not session.is_empty():
+				session["skill"] = skill_id
 				_normalize_session(session)
 				sessions.append(session)
 		entry = dir.get_next()
 	dir.list_dir_end()
-	if sessions.is_empty():
-		create_session("New chat")
-	else:
-		# The most recently updated conversation is the active one.
-		var newest: Dictionary = sessions[0]
-		for s in sessions:
-			if int(s.get("updated_at", 0)) > int(newest.get("updated_at", 0)):
-				newest = s
-		active_session_id = String(newest.get("id", ""))
+
+## Startup active session: the current skill's most recent chat, else the newest.
+func _pick_initial_active() -> String:
+	var best := ""
+	var best_ts := -1
+	for s in sessions:
+		if s is Dictionary and String(s.get("skill", "")) == current_skill \
+				and not bool(s.get("archived", false)):
+			var ts := int(s.get("updated_at", 0))
+			if ts > best_ts:
+				best_ts = ts
+				best = String(s.get("id", ""))
+	if not best.is_empty():
+		return best
+	var newest: Dictionary = sessions[0]
+	for s in sessions:
+		if int(s.get("updated_at", 0)) > int(newest.get("updated_at", 0)):
+			newest = s
+	return String(newest.get("id", ""))
 
 func save_history() -> void:
 	if history_dir.is_empty():
@@ -56,39 +87,6 @@ func save_history() -> void:
 		DirAccess.make_dir_recursive_absolute(history_dir)
 	for session in sessions:
 		_write_session_file(session)
-
-## One-time migration: fold the legacy single-file user:// store into
-## per-conversation files under history_dir, then remove the legacy file (the
-## operator chose move-and-delete over keeping a backup).
-func _migrate_legacy_store() -> void:
-	if history_dir.is_empty() or not FileAccess.file_exists(LEGACY_PATH):
-		return
-	var file := FileAccess.open(LEGACY_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not (parsed is Dictionary):
-		return
-	var legacy_sessions: Variant = parsed.get("sessions", [])
-	if not (legacy_sessions is Array) or (legacy_sessions as Array).is_empty():
-		return
-	if not DirAccess.dir_exists_absolute(history_dir):
-		DirAccess.make_dir_recursive_absolute(history_dir)
-	var all_written := true
-	for raw in legacy_sessions:
-		if raw is Dictionary:
-			var session := raw as Dictionary
-			_normalize_session(session)
-			if String(session.get("id", "")).is_empty():
-				session["id"] = _make_session_id()
-			if not _write_session_file(session):
-				all_written = false
-	# Only retire the legacy store once every conversation made it to disk.
-	if all_written:
-		DirAccess.remove_absolute(LEGACY_PATH)
-	else:
-		push_warning("JO: history migration incomplete — kept the legacy store")
 
 ## Read one per-conversation file into a session dict. Tolerates the legacy
 ## shapes (top-level "messages", missing title/description/id).
@@ -116,6 +114,7 @@ func _read_session_file(path: String) -> Dictionary:
 		id = "migrated_" + path.get_file().get_basename()
 	return {
 		"id": id,
+		"skill": String(parsed.get("skill", "")),
 		"title": String(parsed.get("title", "")),
 		"description": String(parsed.get("description", "")),
 		"messages": messages,
@@ -130,9 +129,16 @@ func _write_session_file(session: Dictionary) -> bool:
 	var id := String(session.get("id", ""))
 	if id.is_empty():
 		return false
-	var path := history_dir.path_join(id + ".json")
+	var skill := String(session.get("skill", ""))
+	if skill.is_empty():
+		skill = "general"
+	var skill_dir := history_dir.path_join(skill)
+	if not DirAccess.dir_exists_absolute(skill_dir):
+		DirAccess.make_dir_recursive_absolute(skill_dir)
+	var path := skill_dir.path_join(id + ".json")
 	var data := {
 		"id": id,
+		"skill": skill,
 		"title": String(session.get("title", "")),
 		"description": String(session.get("description", "")),
 		"history": {"messages": session.get("messages", [])},
@@ -148,17 +154,23 @@ func _write_session_file(session: Dictionary) -> bool:
 	file.close()
 	return true
 
-func _remove_session_file(session_id: String) -> void:
+func _remove_session_file(session: Dictionary) -> void:
 	if history_dir.is_empty():
 		return
-	var path := history_dir.path_join(session_id + ".json")
+	var skill := String(session.get("skill", ""))
+	var id := String(session.get("id", ""))
+	if skill.is_empty() or id.is_empty():
+		return
+	var path := history_dir.path_join(skill).path_join(id + ".json")
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 
-func create_session(title: String = "New chat") -> String:
+func create_session(title: String = "New chat", skill: String = "") -> String:
 	var session_id: String = _make_session_id()
+	var use_skill := skill if not skill.is_empty() else current_skill
 	var session := {
 		"id": session_id,
+		"skill": use_skill,
 		"title": title,
 		"updated_at": Time.get_unix_time_from_system(),
 		"pinned": false,
@@ -170,6 +182,25 @@ func create_session(title: String = "New chat") -> String:
 	_trim_sessions()
 	save_history()
 	return session_id
+
+## Activate the skill's most recent non-archived conversation — the "follow on"
+## recall when switching skills. Returns the id, or "" when the skill has no
+## history yet (the caller then starts a fresh session).
+func recall_latest_for_skill(skill_id: String) -> String:
+	var best := ""
+	var best_ts := -1
+	for s in sessions:
+		if s is Dictionary and String(s.get("skill", "")) == skill_id \
+				and not bool(s.get("archived", false)):
+			var ts := int(s.get("updated_at", 0))
+			if ts > best_ts:
+				best_ts = ts
+				best = String(s.get("id", ""))
+	if best.is_empty():
+		return ""
+	active_session_id = best
+	save_history()
+	return best
 
 func replace_active_session(title: String = "New chat") -> void:
 	var session: Dictionary = _find_session(active_session_id)
@@ -227,7 +258,7 @@ func delete_sessions(session_ids: Array) -> int:
 			var session_id: String = String(session.get("id", ""))
 			if id_set.has(session_id):
 				removed += 1
-				_remove_session_file(session_id)
+				_remove_session_file(session)
 			else:
 				kept.append(session)
 	if removed == 0:
@@ -347,6 +378,7 @@ func get_session_summaries(filter: String = "", include_archived: bool = false) 
 				continue
 			result.append({
 				"id": String(session.get("id", "")),
+				"skill": String(session.get("skill", "")),
 				"title": title,
 				"description": String(session.get("description", "")),
 				"updated_at": int(session.get("updated_at", 0)),
@@ -384,6 +416,7 @@ func get_archived_summaries(filter: String = "") -> Array:
 				continue
 			result.append({
 				"id": String(session.get("id", "")),
+				"skill": String(session.get("skill", "")),
 				"title": title,
 				"description": String(session.get("description", "")),
 				"updated_at": int(session.get("updated_at", 0)),
@@ -419,6 +452,8 @@ func _normalize_session(session: Dictionary) -> void:
 		session["pinned"] = false
 	if not session.has("archived"):
 		session["archived"] = false
+	if not session.has("skill"):
+		session["skill"] = ""
 
 func _find_session(session_id: String) -> Dictionary:
 	for session in sessions:
@@ -444,7 +479,7 @@ func _trim_sessions() -> void:
 	var overflow := sessions.slice(MAX_SESSIONS)
 	for s in overflow:
 		if s is Dictionary:
-			_remove_session_file(String(s.get("id", "")))
+			_remove_session_file(s)
 	sessions = sessions.slice(0, MAX_SESSIONS)
 	if _find_session(active_session_id).is_empty() and not sessions.is_empty():
 		active_session_id = String(sessions[0].get("id", ""))

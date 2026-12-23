@@ -668,12 +668,6 @@ func _style_role_label(label: Label, accent: Color, role_text: String) -> void:
 func _style_body_rich_text(label: RichTextLabel) -> void:
 	_styles.style_body_rich_text(label)
 
-func _line_separation_px() -> int:
-	return _styles.line_separation_px()
-
-func _paragraph_separation_px() -> int:
-	return _styles.paragraph_separation_px()
-
 func _pane_style(c: Color) -> StyleBoxFlat:
 	return _styles.pane_style(c)
 
@@ -3003,10 +2997,6 @@ func _register_artifact(kind: String, path: String, title: String, rank: int = 0
 			_jukebox_rank = rank
 			_jukebox_load(path)
 	_refresh_viewer()
-
-func _register_recent_media(kind: String, path: String, title: String) -> void:
-	# Media seen in the chat lives in the Recent tab (not the curated Gallery).
-	_register_artifact(kind, path, title, 0, true)
 
 func _refresh_recent() -> void:
 	if recent_list == null:

@@ -26,16 +26,11 @@ func _ready() -> void:
 	# the standalone app (no low_processor_usage_mode sleep).
 	var win := get_window()
 	if win != null:
-		# JO_LAUNCH_ANIM=1 exercises the real launch path (small window +
-		# grow-to-fullscreen animation) instead of forcing maximised.
-		if OS.get_environment("JO_LAUNCH_ANIM").strip_edges().is_empty():
-			win.mode = Window.MODE_MAXIMIZED
-		else:
-			win.content_scale_factor = 1.0
+		# Match the standalone app's full-screen launch so harness screenshots
+		# are representative.
+		win.mode = Window.MODE_MAXIMIZED
+		win.content_scale_factor = 2.5
 		win.title = "JO — UI harness"
-		# Match the standalone app so harness screenshots are representative.
-		if OS.get_environment("JO_LAUNCH_ANIM").strip_edges().is_empty():
-			win.content_scale_factor = 2.5
 	var scene := load("res://scenes/ai_interface.tscn")
 	if scene == null:
 		push_error("JO harness: failed to load ai_interface.tscn")

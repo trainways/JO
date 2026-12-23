@@ -452,10 +452,10 @@ deliberate drop: the one-line `_content_has_degenerate_repetition` wrapper (call
 - `_load_res` handles **absolute OS paths** (`.jo` media folders) directly via `Image.load_from_file` — `ResourceLoader` only understands `res://`/`user://`.
 - Verified: xmas gallery shows only its ~11 Christmas images; harness run ~8s (was stalling).
 
-**Launch animation** — the app starts **small and centred**, then grows to full screen once loaded:
-- `main_script.gd` sets a minimal placeholder window (320×240, scale 1.0); `ai_interface._apply_launch_window` applies the real compact size (`settings.launch_size`, default 480×360) + `move_to_center()` (WM-safe; an early `position` set is ignored).
-- `_animate_to_fullscreen` (idempotent via `_fullscreen_done`) tweens `content_scale_factor` 1.0→2.5 (cubic, 0.7s) then maximises. Triggered **0.6s after `_ready`** (not on the network greeting — that hung the window small) with `_settle_intro` as a backstop.
-- Harness honours `JO_LAUNCH_ANIM=1` to exercise the real launch path instead of forcing maximised.
+**Launch** — the app opens **maximised / full-screen from the first frame** (no grow animation):
+- Window setup is owned by the UI: `ai_interface._apply_launch_window` sets the title, `Window.MODE_MAXIMIZED`, full `content_scale_factor`, and `move_to_center()` (WM-safe). `main_script.gd` deliberately does no window setup — it delegates here — and plays the intro gradient fade.
+- `_animate_to_fullscreen` (idempotent via `_fullscreen_done`) re-asserts maximised + full scale as a window-manager backstop (a very early mode set can be ignored by the WM), triggered 0.6s after `_ready` with `_settle_intro` as a further backstop.
+- (Replaced an earlier "open compact 480×360 + tween `content_scale_factor` 1.0→2.5, then maximise" sequence — the mid-launch resize read as messy.)
 
 **About-at-startup + clickable links** — `_bootstrap_chat` queues `{"kind":"about"}` when the skill frontmatter has an `about` flag (greeting runs first). Markdown links `[text](url)` convert to `[url]` bbcode in `_apply_inline_markdown`; `meta_clicked` on `markdown_text` + body labels routes to `_web_open`. (Signal is `meta_clicked`, not `meta_click`.)
 

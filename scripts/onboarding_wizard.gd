@@ -45,11 +45,22 @@ var _busy := false
 var _closing := false
 var _tool_id := "hello"
 var _cli_arg := ""
+# Onboarding setup mode: pages come from a mode:setup skill document (see
+# setup_for_onboarding) instead of a bundled tool document.
+var _setup_mode := false
+var _setup_doc := {}
 
 ## Queue entry point — called before add_child so _ready builds from it.
 func setup(tool_id: String, cli_arg: String) -> void:
 	_tool_id = tool_id if not tool_id.is_empty() else "hello"
 	_cli_arg = cli_arg
+
+## Onboarding setup entry point — called before add_child so _ready builds from
+## the mode:setup skill document (Onboarding.load_setup_doc) instead of a tool
+## document. Answers land in the working agent's context, not a tool result.
+func setup_for_onboarding(doc: Dictionary) -> void:
+	_setup_mode = true
+	_setup_doc = doc
 
 var _theme: RefCounted = null
 var _locale: RefCounted = null
@@ -100,23 +111,31 @@ func _ready() -> void:
 	_col_error = _theme.col("error_accent", FALLBACK_ERROR)
 	_col_on_accent = Color(0.05, 0.06, 0.08) if _col_accent.get_luminance() > 0.45 else Color.WHITE
 
-	_doc = Onboarding.load_doc(AdminTools.doc_path(_tool_id))
-	if not bool(_doc.get("ok", false)):
-		push_error("JO: tool document '%s' failed — %s" % [_tool_id, String(_doc.get("error", ""))])
-		_build_chrome()
-		_show_doc_error(String(_doc.get("error", "")))
-		_fade_in()
-		return
-
-	_fields = _doc.get("fields", [])
-	_greetings = _doc.get("greetings", [])
-	# A queued tool always arrives via an explicit --{tool-name} request; any
-	# optional hint rides in _cli_arg (pre-fills a field keyed "name"). The
-	# first-run hello is mandatory (home still missing when its ready runs);
-	# any operation over an established home may be cancelled.
-	var req := {"requested": true, "ai_name": _cli_arg}
-	_cancellable = not Onboarding.jo_home_missing()
-	_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), req)
+	if _setup_mode:
+		# Onboarding setup: the pages are the mode:setup skill's setup list,
+		# already normalised into field descriptors by load_setup_doc.
+		_doc = _setup_doc
+		_fields = _doc.get("fields", [])
+		_greetings = _doc.get("greetings", [])
+		_cancellable = false
+		_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), {})
+	else:
+		_doc = Onboarding.load_doc(AdminTools.doc_path(_tool_id))
+		if not bool(_doc.get("ok", false)):
+			push_error("JO: tool document '%s' failed — %s" % [_tool_id, String(_doc.get("error", ""))])
+			_build_chrome()
+			_show_doc_error(String(_doc.get("error", "")))
+			_fade_in()
+			return
+		_fields = _doc.get("fields", [])
+		_greetings = _doc.get("greetings", [])
+		# A queued tool always arrives via an explicit --{tool-name} request; any
+		# optional hint rides in _cli_arg (pre-fills a field keyed "name"). The
+		# first-run hello is mandatory (home still missing when its ready runs);
+		# any operation over an established home may be cancelled.
+		var req := {"requested": true, "ai_name": _cli_arg}
+		_cancellable = not Onboarding.jo_home_missing()
+		_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), req)
 	_build_chrome()
 	_show_step(0)
 	_fade_in()
@@ -286,6 +305,9 @@ func _show_step(idx: int) -> void:
 	_header_title.text = String(_doc.get("title", "Hello"))
 	_step_label.text = _tr("ui.onboarding.step", [idx + 1, _fields.size()])
 	_question_label.text = String(field.get("title", ""))
+	var icon := String(field.get("icon", ""))
+	if not icon.is_empty():
+		_question_label.text = icon + "  " + String(field.get("title", ""))
 	var desc := String(field.get("description", ""))
 	_desc_label.text = desc
 	_desc_label.visible = not desc.is_empty()
@@ -453,12 +475,21 @@ func _finish() -> void:
 	if _busy or _closing:
 		return
 	_busy = true
-	var result := AdminTools.complete(_tool_id, _answers, _greetings)
-	if not bool(result.get("ok", false)):
-		_busy = false
-		push_error("JO: tool '%s' save failed — %s" % [_tool_id, String(result.get("error", ""))])
-		_show_warning("ui.onboarding.save_failed", [String(result.get("error", ""))])
-		return
+	if _setup_mode:
+		# Onboarding: merge the answers into the working agent's context and
+		# mark the home onboarded (jo.json), not a tool result.
+		var result := Onboarding.save_setup_answers(_answers)
+		if not bool(result.get("ok", false)):
+			_busy = false
+			_show_warning("ui.onboarding.save_failed", [String(result.get("error", ""))])
+			return
+	else:
+		var result := AdminTools.complete(_tool_id, _answers, _greetings)
+		if not bool(result.get("ok", false)):
+			_busy = false
+			push_error("JO: tool '%s' save failed — %s" % [_tool_id, String(result.get("error", ""))])
+			_show_warning("ui.onboarding.save_failed", [String(result.get("error", ""))])
+			return
 	_busy = false
 	_hand_over(true)
 

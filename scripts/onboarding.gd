@@ -327,6 +327,7 @@ static func load_setup_doc(skills: Dictionary, locale: RefCounted = null) -> Dic
 	var fields: Array = []
 	var chat_max := 0
 	var prime_body := ""
+	var prime_front: Dictionary = {}
 	for id in ids:
 		var skill: Variant = skills.get(id, {})
 		if not (skill is Dictionary):
@@ -338,6 +339,7 @@ static func load_setup_doc(skills: Dictionary, locale: RefCounted = null) -> Dic
 			continue
 		if prime_body.is_empty():
 			prime_body = String(skill.get("body", ""))
+			prime_front = front
 		var entries: Variant = front.get("setup", [])
 		if not (entries is Array):
 			continue
@@ -387,6 +389,7 @@ static func load_setup_doc(skills: Dictionary, locale: RefCounted = null) -> Dic
 		"greetings": [],
 		"chat_max_count": chat_max,
 		"prime_body": prime_body,
+		"prime_front": prime_front,
 	}
 
 ## `setup.form.context.operator.name` -> `operator.name` (the context-relative

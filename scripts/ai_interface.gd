@@ -13,6 +13,7 @@ var COLOR_BODY_TEXT := Color(0.9, 0.91, 0.94, 1.0)
 
 const AppPaths := preload("res://scripts/app_paths.gd")
 const Onboarding := preload("res://scripts/onboarding.gd")
+const OnboardingWizard := preload("res://scripts/onboarding_wizard.gd")
 
 @onready var prompt_text_edit: TextEdit = $RootVBox/MainSplit/ChatVBox/ComposerPanel/ComposerVBox/ComposerRow/PromptTextEdit
 @onready var conversation_title: Button = $RootVBox/MainSplit/ChatVBox/ConversationPanel/ConversationMargin/ConversationVBox/ConversationHeader/ConversationTitle
@@ -231,11 +232,20 @@ func _ready() -> void:
 	_refresh_viewer()
 	# The active skill's frontmatter "model" drives the provider/model selection.
 	_apply_skill_model()
+	# Onboarding gate: a home that has not finished setup (or is mid-introductions)
+	# takes the simpler flow — the setup wizard / chat-only introductions supply
+	# the first message, so the normal greeting bootstrap is skipped.
+	var setup_state := Onboarding.get_setup_state()
+	var onboarded := bool(setup_state.get("onboarded", false))
+	if not onboarded:
+		call_deferred("_launch_setup_wizard")
+	elif bool(setup_state.get("introductions", true)):
+		call_deferred("_enter_introductions")
 	# About pane: generate if missing (kept otherwise). Greeting: only when the
 	# chat is empty, so it is never empty. Judge "empty" by the actual messages
 	# on screen — the restored history is log-suppressed, so _conversation_log
 	# alone reads empty even when a conversation is showing.
-	if _active_messages_count() == 0:
+	elif _active_messages_count() == 0:
 		call_deferred("_bootstrap_chat", false)
 	else:
 		call_deferred("_bootstrap_about_only")
@@ -1478,6 +1488,8 @@ func _on_send_button_pressed() -> void:
 	if api_prompt.is_empty() and not attachments_copy.is_empty():
 		api_prompt = _tr("ui.analyze_attachments_prompt")
 	chat_history.add_message("user", api_prompt, false, attachments_copy)
+	if _introductions_mode:
+		_intro_user_msgs += 1
 	var will_queue: bool = _request_busy
 	_append_user_message(prompt, attachments_copy, will_queue)
 	prompt_text_edit.clear()
@@ -1545,7 +1557,7 @@ func _update_action_bar_state() -> void:
 	# field is empty and no error is up; they hide once typing starts.
 	var error_visible := error_strip != null and error_strip.visible
 	var prompt_empty := prompt_text_edit == null or prompt_text_edit.text.strip_edges().is_empty()
-	var icons_on := (not _request_busy) and prompt_empty and not error_visible
+	var icons_on := (not _request_busy) and prompt_empty and not error_visible and not _introductions_mode
 	if attach_file_button != null:
 		attach_file_button.visible = icons_on
 	if attach_image_button != null:
@@ -1554,8 +1566,9 @@ func _update_action_bar_state() -> void:
 		busy_pole.visible = _request_busy and not error_visible
 	if composer_icons != null:
 		# The action row above the field carries the voice controls (spectrum +
-		# talk toggle); voice mode keeps them on screen even while busy.
-		composer_icons.visible = (not _request_busy) or _voice_mode_active
+		# talk toggle); voice mode keeps them on screen even while busy. The
+		# introductions phase hides them entirely (chat + basic composer only).
+		composer_icons.visible = ((not _request_busy) or _voice_mode_active) and not _introductions_mode
 
 func _update_queue_status() -> void:
 	var queue_size: int = ai_handler.get_queue_size() if ai_handler else 0
@@ -1644,6 +1657,8 @@ func _on_query_completed(_success: bool, text: String) -> void:
 	_finish_assistant_message(text)
 	chat_history.add_message("assistant", text)
 	_refresh_history_ui()
+	if _introductions_mode and _intro_user_msgs >= _intro_max:
+		_finish_introductions()
 	if _greeting_active:
 		_greeting_active = false
 		_settle_intro()
@@ -4581,6 +4596,101 @@ var _user_bubble_caps: Array = []
 var _send_avatar: Control = null
 var _send_style: StyleBoxFlat = null
 var _current_request_is_agent := false
+
+# --- onboarding (setup wizard + introductions) --------------------------------
+
+## First-run onboarding: present the mode:setup skill's form pages as a modal
+## wizard. On completion the home is onboarded and (if pending) the chat-only
+## introductions phase begins.
+func _launch_setup_wizard() -> void:
+	var doc := Onboarding.load_setup_doc(skills_manager.skills, locale_manager)
+	if not bool(doc.get("ok", false)):
+		push_warning("JO: no mode:setup skill found — onboarding skipped")
+		return
+	var wizard := OnboardingWizard.new()
+	wizard.setup_for_onboarding(doc)
+	wizard.completed.connect(_on_setup_wizard_completed)
+	add_child(wizard)
+
+func _on_setup_wizard_completed() -> void:
+	# The wizard saved the answers + onboarded=true to jo.json; refresh the
+	# in-memory context doc so later writes preserve it, then begin the
+	# chat-only introductions phase if it is still pending.
+	_reload_context_doc()
+	var setup_state := Onboarding.get_setup_state()
+	if bool(setup_state.get("onboarded", false)) and bool(setup_state.get("introductions", true)):
+		_enter_introductions()
+
+## Refresh _context_doc from jo.json (the setup helpers write the file directly;
+## this keeps the in-memory doc — and every later write from it — in sync).
+func _reload_context_doc() -> void:
+	var path := _working_agent_path
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	if parsed is Dictionary:
+		_context_doc = parsed
+
+var _introductions_mode := false
+var _intro_user_msgs := 0
+var _intro_max := 3
+
+## Chat-only introductions: hide the archetype viewer + composer action icons
+## (chat messages + the basic composer remain), prime the conversation with the
+## setup skill's body, and end after N exchanges — restoring the full UI.
+func _enter_introductions() -> void:
+	if _introductions_mode:
+		return
+	_introductions_mode = true
+	_intro_user_msgs = 0
+	if viewer_panel != null:
+		viewer_panel.visible = false
+	if viewer_toggle != null:
+		viewer_toggle.visible = false
+	_update_action_bar_state()
+	_prime_introductions()
+
+func _prime_introductions() -> void:
+	if ai_handler == null:
+		return
+	var provider_id := String(config_manager.get_active_model_selection().get("provider_id", ""))
+	var model_id := String(config_manager.get_active_model_selection().get("model_id", ""))
+	if provider_id.is_empty():
+		return
+	var doc := Onboarding.load_setup_doc(skills_manager.skills, locale_manager)
+	if int(doc.get("chat_max_count", 0)) > 0:
+		_intro_max = int(doc.get("chat_max_count"))
+	var body := String(doc.get("prime_body", ""))
+	var front: Dictionary = doc.get("prime_front", {})
+	if body.is_empty():
+		return
+	# Canonical skill-content prompt: the .md body, interpolated with context.
+	var prompt := ContextVars.interpolate(body, ContextVars.build(config_manager, body, front))
+	var options := _get_query_options()
+	options["model_id"] = model_id
+	options["provider_id"] = provider_id
+	options["conversation_messages"] = []
+	options["agent_mode"] = false
+	_begin_assistant_message()
+	_set_request_busy(true)
+	ai_handler.query_provider(provider_id, prompt, options)
+
+func _finish_introductions() -> void:
+	if not _introductions_mode:
+		return
+	_introductions_mode = false
+	Onboarding.save_setup_state({"onboarded": true, "introductions": false})
+	_reload_context_doc()
+	if viewer_panel != null:
+		viewer_panel.visible = true
+	if viewer_toggle != null:
+		viewer_toggle.visible = true
+	_update_action_bar_state()
+	_update_artefacts_button()
 
 func _bootstrap_chat(_force: bool = false) -> void:
 	_greeting_active = true

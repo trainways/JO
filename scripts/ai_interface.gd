@@ -4947,7 +4947,9 @@ func _load_working_agent() -> void:
 				ctx_skill
 			)
 			setup_skills_dropdown()
-		var splash_spec: Variant = context.get("splash", false)
+		# The app splash (image + splash.mp3) is the launch experience JO wants —
+		# on by default; a working agent opts out with splash:false (or "").
+		var splash_spec: Variant = context.get("splash", true)
 		var splash_on := false
 		if splash_spec is bool:
 			splash_on = splash_spec

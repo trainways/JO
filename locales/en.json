@@ -325,7 +325,7 @@
  "ui.jukebox_shuffle": "Shuffle playlist",
  "ui.jukebox_repeat": "Play once / repeat",
  "ui.jukebox_play_track": "Play %d",
- "ui.jukebox_show_cover": "Show cover art",
+ "ui.jukebox_volume": "Volume",
  "config.context_depth_tooltip": "Messages kept in the payload window (prompt base + last N). 0 = everything.",
  "config.api_key_placeholder": "Paste your API key",
  "config.endpoint_placeholder": "http://localhost:11434",

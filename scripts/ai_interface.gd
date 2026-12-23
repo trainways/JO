@@ -4011,7 +4011,7 @@ func _open_model_stage(path: String, title: String, source_rect: Rect2 = Rect2()
 
 # --- jukebox -----------------------------------------------------------------
 
-func _make_jukebox(tracks: Array) -> Dictionary:
+func _make_jukebox(tracks: Array, on_track_change: Callable = Callable()) -> Dictionary:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4119,6 +4119,17 @@ func _make_jukebox(tracks: Array) -> Dictionary:
 	row.add_child(scrub)
 	var player := AudioStreamPlayer.new()
 	col.add_child(player)
+	var vol := HSlider.new()
+	vol.custom_minimum_size = Vector2(90, 36)
+	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	vol.min_value = 0.0
+	vol.max_value = 1.0
+	vol.step = 0.01
+	vol.value = 1.0
+	vol.tooltip_text = _tr("ui.jukebox_volume")
+	vol.value_changed.connect(func(v: float) -> void:
+		player.volume_db = -80.0 if v <= 0.01 else linear_to_db(v))
+	row.add_child(vol)
 	var state := {"idx": 0}
 	var scrubbing := [false]
 	var load_track := func(i: int, autoplay: bool = false) -> void:
@@ -4152,6 +4163,8 @@ func _make_jukebox(tracks: Array) -> Dictionary:
 			play.text = "⏸"
 		else:
 			play.text = "▶"
+		if on_track_change.is_valid():
+			on_track_change.call(i)
 	load_track.call(0)
 	play.pressed.connect(func() -> void:
 		if player.playing:
@@ -4217,67 +4230,111 @@ func _jukebox_build(tracks: Array) -> void:
 	if track_list != null:
 		for child in track_list.get_children():
 			child.queue_free()
-	var built := _make_jukebox(tracks)
+	# Card grid: every track becomes a small card (cover art + title + play
+	# button), tiled to the pane width. Rest opacity 50%, the playing track
+	# 75%, hovered 100% — the app's shared quiet-icon hover language.
+	var grid := GridContainer.new()
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if track_list != null:
+		track_list.add_child(grid)
+	var cards: Array = []
+	var hovered: Array = []
+	var current_idx := [0]
+	var rest_target := func(i: int) -> float:
+		return 0.75 if i == current_idx[0] else 0.5
+	var apply_card := func(card: Control, i: int) -> void:
+		var target := 1.0 if bool(hovered[i]) else rest_target.call(i)
+		var tw := card.create_tween()
+		tw.tween_property(card, "modulate:a", target, 0.15).set_trans(Tween.TRANS_QUAD)
+	for i in tracks.size():
+		var path := String(tracks[i])
+		var card := Panel.new()
+		card.custom_minimum_size = Vector2(116, 128)
+		card.clip_contents = true
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color(0.1, 0.11, 0.14, 1.0)
+		card_sb.set_corner_radius_all(8)
+		card.add_theme_stylebox_override("panel", card_sb)
+		var tag := ID3Reader.read(path)
+		var cov: Variant = tag.get("cover", null)
+		if cov is Image:
+			var cover_rect := TextureRect.new()
+			cover_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			cover_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			cover_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cover_rect.texture = ImageTexture.create_from_image(cov)
+			card.add_child(cover_rect)
+		var title := String(tag.get("title", ""))
+		if title.is_empty():
+			title = _pretty_audio_title(path)
+		var cap := PanelContainer.new()
+		cap.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		cap.offset_top = -26.0
+		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cap_sb := StyleBoxFlat.new()
+		cap_sb.bg_color = Color(0, 0, 0, 0.55)
+		cap_sb.set_corner_radius_all(6)
+		cap_sb.content_margin_left = 6.0
+		cap_sb.content_margin_right = 6.0
+		cap_sb.content_margin_top = 3.0
+		cap_sb.content_margin_bottom = 4.0
+		cap.add_theme_stylebox_override("panel", cap_sb)
+		var title_label := Label.new()
+		title_label.text = title
+		title_label.add_theme_font_size_override("font_size", 11)
+		title_label.add_theme_color_override("font_color", Color(1, 1, 1, 1))
+		title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cap.add_child(title_label)
+		card.add_child(cap)
+		var play_btn := Button.new()
+		play_btn.text = "▶"
+		play_btn.flat = true
+		play_btn.add_theme_font_size_override("font_size", 18)
+		play_btn.custom_minimum_size = Vector2(40, 40)
+		play_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		play_btn.tooltip_text = _tr("ui.jukebox_play_track", [i + 1])
+		play_btn.pressed.connect(func() -> void:
+			if _jukebox_play.is_valid():
+				_jukebox_play.call(i, true))
+		card.add_child(play_btn)
+		# Clicking the card (anywhere but its play button) loads it into the
+		# stage without autoplay; the play button starts it.
+		card.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton:
+				var mb := event as InputEventMouseButton
+				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+					if _jukebox_select.is_valid():
+						_jukebox_select.call(i, false))
+		card.modulate.a = rest_target.call(i)
+		hovered.append(false)
+		card.mouse_entered.connect(func() -> void:
+			hovered[i] = true
+			apply_card.call(card, i))
+		card.mouse_exited.connect(func() -> void:
+			hovered[i] = false
+			apply_card.call(card, i))
+		grid.add_child(card)
+		cards.append(card)
+	# Tile to the pane width: recompute the column count as the grid resizes.
+	var fit_columns := func() -> void:
+		var w := grid.size.x
+		if w > 0.0:
+			grid.columns = maxi(1, int((w + 10.0) / 126.0))
+	grid.resized.connect(fit_columns)
+	fit_columns.call_deferred()
+	# Now-playing highlight: _make_jukebox reports every track change.
+	var on_change := func(idx: int) -> void:
+		current_idx[0] = idx
+		for j in cards.size():
+			apply_card.call(cards[j], j)
+	var built := _make_jukebox(tracks, on_change)
 	jukebox_host.add_child(built["ui"])
 	_jukebox_select = built["select"]
 	_jukebox_play = built.get("play", Callable())
 	_jukebox_loaded = true
-	var row_play_style := StyleBoxFlat.new()
-	row_play_style.bg_color = Color(0, 0, 0, 0)
-	row_play_style.set_corner_radius_all(6)
-	row_play_style.content_margin_left = 2.0
-	row_play_style.content_margin_right = 2.0
-	var row_title_style := StyleBoxFlat.new()
-	row_title_style.bg_color = Color(0, 0, 0, 0)
-	row_title_style.set_corner_radius_all(6)
-	row_title_style.content_margin_left = 6.0
-	row_title_style.content_margin_right = 6.0
-	row_title_style.content_margin_top = 2.0
-	row_title_style.content_margin_bottom = 2.0
-	var row_title_hover := StyleBoxFlat.new()
-	row_title_hover.bg_color = _styles.selection_bg() if _styles != null else Color(1, 1, 1, 0.07)
-	row_title_hover.set_corner_radius_all(6)
-	row_title_hover.content_margin_left = 6.0
-	row_title_hover.content_margin_right = 6.0
-	row_title_hover.content_margin_top = 2.0
-	row_title_hover.content_margin_bottom = 2.0
-	for i in mini(tracks.size(), 10):
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var row_play := Button.new()
-		row_play.text = "▶"
-		row_play.flat = true
-		row_play.add_theme_font_size_override("font_size", 12)
-		row_play.custom_minimum_size = Vector2(26, 26)
-		row_play.add_theme_stylebox_override("normal", row_play_style)
-		row_play.add_theme_stylebox_override("hover", row_play_style)
-		row_play.add_theme_stylebox_override("pressed", row_play_style)
-		row_play.add_theme_stylebox_override("focus", row_play_style)
-		row_play.tooltip_text = _tr("ui.jukebox_play_track", [i + 1])
-		row_play.pressed.connect(func() -> void:
-			if _jukebox_play.is_valid():
-				_jukebox_play.call(i, true)
-		)
-		row.add_child(row_play)
-		var row_title := Button.new()
-		row_title.text = "%d. %s" % [i + 1, _pretty_audio_title(String(tracks[i]))]
-		row_title.flat = true
-		row_title.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row_title.add_theme_font_size_override("font_size", 12)
-		row_title.custom_minimum_size = Vector2(0, 26)
-		row_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row_title.add_theme_stylebox_override("normal", row_title_style)
-		row_title.add_theme_stylebox_override("hover", row_title_hover)
-		row_title.add_theme_stylebox_override("pressed", row_title_style)
-		row_title.add_theme_stylebox_override("focus", row_title_style)
-		row_title.tooltip_text = _tr("ui.jukebox_show_cover")
-		row_title.pressed.connect(func() -> void:
-			if _jukebox_select.is_valid():
-				_jukebox_select.call(i, false)
-		)
-		row.add_child(row_title)
-		track_list.add_child(row)
 
 func _pretty_audio_title(uri: String) -> String:
 	var name := uri.get_file()

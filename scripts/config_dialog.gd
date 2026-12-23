@@ -260,7 +260,6 @@ func _make_settings_section() -> Array:
 	grid.add_theme_constant_override("v_separation", 10)
 	panel.add_child(grid)
 	
-	grid.add_child(_make_field_label(_tr("config.ui_language")))
 	var ui_language := OptionButton.new()
 	ui_language.name = "UiLanguage"
 	var language_options: Array = [
@@ -274,9 +273,8 @@ func _make_settings_section() -> Array:
 		if String(language_option[0]) == current_language:
 			ui_language.select(ui_language.item_count - 1)
 	_style_option_button(ui_language)
-	grid.add_child(ui_language)
-	
-	grid.add_child(_make_field_label(_tr("config.request_timeout")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.ui_language")), ui_language)
+
 	var request_timeout := SpinBox.new()
 	request_timeout.name = "RequestTimeout"
 	request_timeout.min_value = 1.0
@@ -285,17 +283,15 @@ func _make_settings_section() -> Array:
 	request_timeout.value = float(config_manager.get_setting("request_timeout", 5.0))
 	request_timeout.custom_minimum_size = Vector2(120, 28)
 	_style_spin_box(request_timeout)
-	grid.add_child(request_timeout)
-	
-	grid.add_child(_make_field_label(_tr("config.theme")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.request_timeout")), request_timeout)
+
 	var theme_kind := OptionButton.new()
 	theme_kind.name = "ThemeKind"
 	theme_kind.add_item(_tr("config.theme_dark"), 0)
 	theme_kind.add_item(_tr("config.theme_light"), 1)
 	theme_kind.selected = 1 if String(config_manager.get_setting("theme", "dark")) == "light" else 0
 	_style_option_button(theme_kind)
-	grid.add_child(theme_kind)
-	grid.add_child(_make_field_label(_tr("config.palette")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.theme")), theme_kind)
 	var palette_kind := OptionButton.new()
 	palette_kind.name = "PaletteKind"
 	var themes_dict: Dictionary = {}
@@ -316,11 +312,10 @@ func _make_settings_section() -> Array:
 			palette_kind.select(i)
 			break
 	_style_option_button(palette_kind)
-	grid.add_child(palette_kind)
-	
+	Organisms.form_row(grid, _make_field_label(_tr("config.palette")), palette_kind)
+
 	# Manual update check: the automatic check stays quiet on failure, so give
 	# the operator a way to ask explicitly and see the answer right here.
-	grid.add_child(_make_field_label(_tr("config.updates")))
 	var update_box := HBoxContainer.new()
 	update_box.add_theme_constant_override("separation", 10)
 	var check_updates_button := Button.new()
@@ -336,7 +331,7 @@ func _make_settings_section() -> Array:
 	_update_status_label.add_theme_font_size_override("font_size", 12)
 	_update_status_label.add_theme_color_override("font_color", Color(0.65, 0.65, 0.68, 1.0))
 	update_box.add_child(_update_status_label)
-	grid.add_child(update_box)
+	Organisms.form_row(grid, _make_field_label(_tr("config.updates")), update_box)
 	
 	# Technical settings (Technical tab, hidden behind the advanced toggle).
 	var simple_grid := grid
@@ -349,7 +344,6 @@ func _make_settings_section() -> Array:
 	tech_panel.add_child(tech_grid)
 	grid = tech_grid
 	
-	grid.add_child(_make_field_label(_tr("config.context_depth")))
 	var context_depth := SpinBox.new()
 	context_depth.name = "ContextDepth"
 	context_depth.min_value = 0
@@ -360,9 +354,8 @@ func _make_settings_section() -> Array:
 	context_depth.custom_minimum_size = Vector2(120, 28)
 	context_depth.tooltip_text = _tr("config.context_depth_tooltip")
 	_style_spin_box(context_depth)
-	grid.add_child(context_depth)
-	
-	grid.add_child(_make_field_label(_tr("config.temperature")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.context_depth")), context_depth)
+
 	var temperature := SpinBox.new()
 	temperature.name = "Temperature"
 	temperature.min_value = 0.0
@@ -371,9 +364,8 @@ func _make_settings_section() -> Array:
 	temperature.value = float(config_manager.get_setting("temperature", 0.7))
 	temperature.custom_minimum_size = Vector2(120, 28)
 	_style_spin_box(temperature)
-	grid.add_child(temperature)
-	
-	grid.add_child(_make_field_label(_tr("config.max_tokens")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.temperature")), temperature)
+
 	var max_tokens := SpinBox.new()
 	max_tokens.name = "MaxTokens"
 	max_tokens.min_value = 256
@@ -382,16 +374,14 @@ func _make_settings_section() -> Array:
 	max_tokens.value = float(config_manager.get_setting("max_tokens", 4096))
 	max_tokens.custom_minimum_size = Vector2(120, 28)
 	_style_spin_box(max_tokens)
-	grid.add_child(max_tokens)
-	
-	grid.add_child(_make_field_label(_tr("config.enable_native_tools")))
-	grid.add_child(_make_checkbox_cell(
+	Organisms.form_row(grid, _make_field_label(_tr("config.max_tokens")), max_tokens)
+
+	Organisms.form_row(grid, _make_field_label(_tr("config.enable_native_tools")), _make_checkbox_cell(
 		"EnableNativeToolCalling",
 		bool(config_manager.get_setting("enable_native_tool_calling", true)),
 		_tr("config.enable_native_tools_hint")
 	))
-	
-	grid.add_child(_make_field_label(_tr("config.AI_max_steps")))
+
 	var agent_steps := SpinBox.new()
 	agent_steps.name = "AgentMaxSteps"
 	agent_steps.min_value = 1
@@ -400,22 +390,19 @@ func _make_settings_section() -> Array:
 	agent_steps.value = float(config_manager.get_setting("agent_max_steps", 24))
 	agent_steps.custom_minimum_size = Vector2(120, 28)
 	_style_spin_box(agent_steps)
-	grid.add_child(agent_steps)
+	Organisms.form_row(grid, _make_field_label(_tr("config.AI_max_steps")), agent_steps)
 	
-	grid.add_child(_make_field_label(_tr("config.web_search")))
 	var web_search_hint := Label.new()
 	web_search_hint.text = _tr("config.web_search_hint")
 	web_search_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	web_search_hint.add_theme_font_size_override("font_size", 11)
 	web_search_hint.add_theme_color_override("font_color", COLOR_MUTED)
-	grid.add_child(web_search_hint)
-	grid.add_child(_make_field_label(_tr("config.enable_web_search")))
-	grid.add_child(_make_checkbox_cell(
+	Organisms.form_row(grid, _make_field_label(_tr("config.web_search")), web_search_hint)
+	Organisms.form_row(grid, _make_field_label(_tr("config.enable_web_search")), _make_checkbox_cell(
 		"EnableWebSearch",
 		bool(config_manager.get_setting("enable_web_search", true)),
 		_tr("config.enable_web_search_hint")
 	))
-	grid.add_child(_make_field_label(_tr("config.web_search_provider")))
 	var web_provider := OptionButton.new()
 	web_provider.name = "WebSearchProvider"
 	web_provider.add_item("Serper (serper.dev)")
@@ -428,13 +415,11 @@ func _make_settings_section() -> Array:
 			web_provider.select(i)
 			break
 	_style_option_button(web_provider)
-	grid.add_child(web_provider)
-	grid.add_child(_make_field_label(_tr("config.serper_api_key")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.web_search_provider")), web_provider)
 	var serper_key := _make_web_search_key_edit("serper", "SerperApiKey")
-	grid.add_child(serper_key)
-	grid.add_child(_make_field_label(_tr("config.brave_api_key")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.serper_api_key")), serper_key)
 	var brave_key := _make_web_search_key_edit("brave", "BraveApiKey")
-	grid.add_child(brave_key)
+	Organisms.form_row(grid, _make_field_label(_tr("config.brave_api_key")), brave_key)
 	
 	provider_sections["_settings"] = simple_grid
 	provider_sections["_settings_tech"] = tech_grid

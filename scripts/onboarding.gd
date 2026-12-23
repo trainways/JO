@@ -322,7 +322,8 @@ static func _string_array(raw: Variant) -> Array:
 ## The setup onboarding state stored at context.setup in jo.json. `introductions`
 ## defaults to true — a freshly-onboarded home still owes the chat-only phase.
 static func get_setup_state(agent_path: String = "") -> Dictionary:
-	var ctx := _read_agent_context(agent_path)
+	var path := agent_path if not agent_path.is_empty() else AppPaths.working_agent_path()
+	var ctx := _read_agent_context(path)
 	var setup: Variant = ctx.get("setup", {})
 	if not (setup is Dictionary):
 		setup = {}

@@ -139,6 +139,12 @@ func _ready() -> void:
 	_apply_launch_window()
 	# Hide the chrome while the splash ramps; it fades in as the splash dims.
 	_begin_intro_hide()
+	# Safety net: the reveal is normally driven by the splash ramping or the
+	# bootstrap greeting settling, but a launch that skips both — splash off,
+	# or an onboarding phase that supplies its own first message — would
+	# otherwise strand the chrome hidden. Reveal it regardless after a short
+	# beat; _reveal_ui is idempotent, so a working splash wins the race.
+	get_tree().create_timer(REVEAL_BACKSTOP_S).timeout.connect(_reveal_ui)
 	# Grow to full screen shortly after startup — "loaded" means the UI is up,
 	# not that the greeting network round-trip finished (that can hang the
 	# window small indefinitely). _settle_intro also calls this as a no-op-safe
@@ -3486,6 +3492,11 @@ func _setup_backdrop() -> void:
 # then fades it in as the splash dims — nothing just "appears".
 var _ui_revealed := false
 
+## Backstop for the intro reveal: fires this long after the splash would have
+## revealed the chrome, so a stuck-hidden RootVBox (splash off, or an onboarding
+## path that never settles) still comes up. Idempotent with _reveal_ui.
+const REVEAL_BACKSTOP_S := 2.0
+
 func _begin_intro_hide() -> void:
 	var root := get_node_or_null("RootVBox") as Control
 	if root != null:
@@ -4625,6 +4636,13 @@ func _launch_setup_wizard() -> void:
 	var doc := Onboarding.load_setup_doc(skills_manager.skills, locale_manager)
 	if not bool(doc.get("ok", false)):
 		push_warning("JO: no mode:setup skill found — onboarding skipped")
+		# Without a setup skill there is no wizard to run. Fall back to the
+		# normal first-run bootstrap so the app is never stranded on an empty
+		# screen (the greeting settles + reveals the chrome).
+		if _active_messages_count() == 0:
+			_bootstrap_chat(false)
+		else:
+			_bootstrap_about_only()
 		return
 	var wizard := OnboardingWizard.new()
 	wizard.setup_for_onboarding(doc)

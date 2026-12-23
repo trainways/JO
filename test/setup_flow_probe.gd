@@ -6,6 +6,7 @@ extends SceneTree
 const SkillsManager := preload("res://scripts/skills_manager.gd")
 const Onboarding := preload("res://scripts/onboarding.gd")
 const LocaleManager := preload("res://scripts/locale_manager.gd")
+const AppPaths := preload("res://scripts/app_paths.gd")
 
 var _fails := 0
 
@@ -67,6 +68,24 @@ func _init() -> void:
 	_check(bool(state2.get("onboarded", false)), "onboarded preserved")
 	_check(not bool(state2.get("introductions", true)), "introductions flipped off")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+
+	# 5. Regression: the argument-free get_setup_state() — exactly how the UI
+	# launch gate calls it — must read the working agent, not hardcode "not
+	# onboarded". (That bug forced every home, onboarded or not, through the
+	# setup wizard.) Uses an explicit temp home so the real .jo is untouched.
+	var home := "/tmp/opencode/jo-setup-state-%d" % OS.get_process_id()
+	OS.execute("rm", ["-rf", home])
+	DirAccess.make_dir_recursive_absolute(home)
+	AppPaths.set_explicit_home(home)
+	_check(AppPaths.working_agent_path() == home.path_join("jo.json"),
+		"working agent path resolves under the explicit home")
+	_check(not bool(Onboarding.get_setup_state().get("onboarded", false)),
+		"argument-free state: a fresh home is not onboarded")
+	var saved_default: Dictionary = Onboarding.save_setup_answers({"operator.name": "Jace"})
+	_check(bool(saved_default.get("ok", false)), "save_setup_answers (default path) ok")
+	_check(bool(Onboarding.get_setup_state().get("onboarded", false)),
+		"argument-free state: onboarded after save (regression)")
+	OS.execute("rm", ["-rf", home])
 	_finish()
 
 func _check(cond: bool, label: String) -> void:

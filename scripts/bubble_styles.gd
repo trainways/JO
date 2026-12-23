@@ -92,8 +92,8 @@ func assistant_bubble_bg() -> Color:
 	return base
 
 func user_bubble_bg(alpha: float = 1.0) -> Color:
-	# Very dark neutral (#222222) by default; themed override optional.
-	var c := pal_col("bubble_user", Color(0.133, 0.133, 0.133, 1.0))
+	# Very dark neutral (#040404) by default; themed override optional.
+	var c := pal_col("bubble_user", Color(0.0157, 0.0157, 0.0157, 1.0))
 	c.a = alpha
 	return c
 

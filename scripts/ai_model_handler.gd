@@ -281,6 +281,8 @@ func _build_query_meta() -> Dictionary:
 	if ms > 0 and out_tok > 0:
 		tps = out_tok / (ms / 1000.0)
 	return {
+		# Message time (unix seconds) — the info popover renders it human-friendly.
+		"time": Time.get_unix_time_from_system(),
 		"ms": ms,
 		"in_tokens": in_tok,
 		"out_tokens": out_tok,

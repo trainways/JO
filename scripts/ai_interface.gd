@@ -742,9 +742,9 @@ func _make_options_button(get_text: Callable, panel: Control = null, log_id: Str
 
 func _make_assistant_left_col(copy_getter: Callable, panel: Control, meta_getter: Callable) -> VBoxContainer:
 	# The ⋮ menu hugs the left edge, vertically aligned with the text (the
-	# column is top-aligned via SIZE_SHRINK_BEGIN). The ⓘ info button lives on
-	# the RIGHT side of the bubble (see _make_info_button_right) so short
-	# messages don't leave it floating under the menu.
+	# column is top-aligned via SIZE_SHRINK_BEGIN). The info icon button lives
+	# on the RIGHT side of the bubble (see _make_info_button) so short messages
+	# don't leave it floating under the menu.
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
 	col.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -764,48 +764,206 @@ func _apply_hover_fade(button: Button) -> void:
 
 func _make_info_button(meta_getter: Callable) -> Button:
 	var button := Button.new()
-	button.text = "ⓘ"
+	# Icon drawn at runtime (repo stays media-free) instead of a text glyph;
+	# body-text colour so it matches the ⋮ menu button beside it.
+	button.icon = _get_widgets().info_icon_texture(_styles.body_text(), 22)
+	button.text = ""
 	button.flat = true
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(28, 22)
+	button.custom_minimum_size = Vector2(30, 24)
 	button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button.tooltip_text = _tr("ui.message_info_tooltip")
-	var popup := PopupMenu.new()
+	var popup := _make_info_popover()
 	button.add_child(popup)
+	_register_info_popover(popup)
 	button.pressed.connect(func() -> void:
-		popup.clear()
-		var meta: Dictionary = meta_getter.call()
-		for line in _format_message_meta_lines(meta):
-			popup.add_item(line)
-		popup.position = Vector2i(int(button.get_global_position().x), int(button.get_global_position().y) + int(button.size.y))
-		popup.popup()
-	)
-	_apply_hover_fade(button)
+		if popup.visible:
+			_dismiss_info_popover()
+		else:
+			_show_info_popover(button, popup, meta_getter))
+	# Invisible until the pointer is over the message bubble (geometric hover
+	# poll in _process); ignored by the mouse while hidden.
+	button.modulate.a = 0.0
+	button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return button
 
-func _format_message_meta_lines(meta: Dictionary) -> Array:
-	var lines: PackedStringArray = []
-	var est: bool = bool(meta.get("estimated", true))
-	var tstr := String(meta.get("time", ""))
-	if tstr.is_empty():
-		tstr = Time.get_datetime_string_from_system()
-		est = true
-	lines.append(tstr)
-	var tilde := "~" if est else ""
+# --- info button hover reveal ---------------------------------------------------
+
+var _info_hover_panel: Control = null
+var _info_hover_button: Button = null
+
+## The info icon is invisible until the pointer is over the message bubble.
+## Geometric polling (not mouse_entered signals) because the bubble's text and
+## buttons are separate hover targets that would otherwise cancel the bubble's
+## own hover.
+func _set_info_hover_target(panel: Control, button: Button) -> void:
+	_info_hover_panel = panel
+	_info_hover_button = button
+
+func _process(delta: float) -> void:
+	var raw_button: Variant = _info_hover_button
+	var raw_panel: Variant = _info_hover_panel
+	if raw_button == null or not is_instance_valid(raw_button):
+		return
+	if raw_panel == null or not is_instance_valid(raw_panel):
+		return
+	var button := raw_button as Button
+	var panel := raw_panel as Control
+	if button == null or panel == null:
+		return
+	var over := panel.get_global_rect().has_point(get_global_mouse_position())
+	var target := 1.0 if over else 0.0
+	if not is_equal_approx(button.modulate.a, target):
+		button.modulate.a = move_toward(button.modulate.a, target, delta * 8.0)
+	button.mouse_filter = Control.MOUSE_FILTER_STOP if over else Control.MOUSE_FILTER_IGNORE
+
+# --- message info popover ------------------------------------------------------
+
+var _info_active_popup: PopupPanel = null
+var _info_blocker: ColorRect = null
+
+## Styled card popover (same panel language as the history popup): a muted
+## label / body value grid, rebuilt from the message meta on every open.
+func _make_info_popover() -> PopupPanel:
+	var popup := PopupPanel.new()
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.11, 0.11, 0.12, 1.0)
+	panel_style.border_color = Color(0.28, 0.28, 0.32, 1.0)
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(10)
+	popup.add_theme_stylebox_override("panel", panel_style)
+	return popup
+
+func _register_info_popover(popup: PopupPanel) -> void:
+	# The blocker guarantees at most one popover is open at a time, so a single
+	# active reference is enough. tree_exiting drops it when its bubble dies,
+	# so the blocker can never get stuck over a freed popup.
+	popup.tree_exiting.connect(_on_info_popup_exiting.bind(popup))
+
+func _on_info_popup_exiting(popup: PopupPanel) -> void:
+	if _info_active_popup == popup:
+		_info_active_popup = null
+	_retract_info_blocker_if_idle()
+
+## Clicking anywhere closes an open info popover: a transparent full-window
+## blocker (raised while a popover is up) swallows the click. Control.gui_input
+## is the reliable signal here — Window has none.
+func _raise_info_blocker() -> void:
+	if _info_blocker == null or not is_instance_valid(_info_blocker):
+		_info_blocker = ColorRect.new()
+		_info_blocker.color = Color(0.0, 0.0, 0.0, 0.0)
+		_info_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+		_info_blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_info_blocker.z_index = 120
+		_info_blocker.gui_input.connect(_on_info_blocker_input)
+		get_tree().root.add_child(_info_blocker)
+	_info_blocker.show()
+
+func _on_info_blocker_input(_event: InputEvent) -> void:
+	_dismiss_info_popover()
+
+func _dismiss_info_popover() -> void:
+	if _info_active_popup != null and is_instance_valid(_info_active_popup) and _info_active_popup.visible:
+		_info_active_popup.hide()
+	_retract_info_blocker()
+
+func _retract_info_blocker() -> void:
+	if _info_blocker != null and is_instance_valid(_info_blocker):
+		_info_blocker.hide()
+
+func _retract_info_blocker_if_idle() -> void:
+	if _info_active_popup == null or not is_instance_valid(_info_active_popup) or not _info_active_popup.visible:
+		_retract_info_blocker()
+
+func _show_info_popover(button: Button, popup: PopupPanel, meta_getter: Callable) -> void:
+	for child in popup.get_children():
+		popup.remove_child(child)
+		child.queue_free()
+	var margin := MarginContainer.new()
+	margin.anchor_right = 1.0
+	margin.anchor_bottom = 1.0
+	margin.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	margin.grow_vertical = Control.GROW_DIRECTION_BOTH
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	popup.add_child(margin)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 5)
+	margin.add_child(grid)
+	for row in _format_message_meta_rows(meta_getter.call()):
+		var label := Label.new()
+		label.text = String(row.get("label", ""))
+		label.add_theme_color_override("font_color", _styles.muted_text())
+		label.add_theme_font_size_override("font_size", 12)
+		grid.add_child(label)
+		var value := Label.new()
+		value.text = String(row.get("value", ""))
+		value.add_theme_color_override("font_color", _styles.body_text())
+		value.add_theme_font_size_override("font_size", 12)
+		grid.add_child(value)
+	var content_min := margin.get_combined_minimum_size()
+	popup.size = Vector2i(int(content_min.x), int(content_min.y))
+	var win_size := Vector2(1280, 720)
+	var win := get_window()
+	if win != null:
+		win_size = win.get_visible_rect().size
+	var pw := int(popup.size.x)
+	var ph := int(popup.size.y)
+	# Card hangs below the button, right edge aligned, clamped on-screen.
+	var gx := clampi(int(button.get_global_position().x) + int(button.size.x) - pw, 8, int(win_size.x) - pw - 8)
+	var gy := clampi(int(button.get_global_position().y) + int(button.size.y) + 6, 8, int(win_size.y) - ph - 8)
+	popup.position = Vector2i(gx, gy)
+	popup.popup()
+	_info_active_popup = popup
+	_raise_info_blocker()
+
+## Label/value rows for the info popover. Every row is always present (values
+## fall back to an em dash) so the card never looks half-empty. Time is the
+## message's completion time; latency is a stopwatch; tokens come from the API;
+## speed is derived — hence the "~" (estimated) prefix, per spec.
+func _format_message_meta_rows(meta: Dictionary) -> Array:
+	var rows: Array = []
+	rows.append({"label": _tr("ui.info_sent"), "value": _human_time(int(meta.get("time", 0)))})
 	var ms := int(meta.get("ms", 0))
-	if ms > 0:
-		lines.append("%s%.2fs" % [tilde, ms / 1000.0])
+	rows.append({"label": _tr("ui.info_took"), "value": ("%.2f s" % (ms / 1000.0)) if ms > 0 else "—"})
 	var in_tok := int(meta.get("in_tokens", 0))
 	var out_tok := int(meta.get("out_tokens", 0))
 	var tot := int(meta.get("total_tokens", 0))
-	if tot > 0:
-		lines.append("%s%d in / %d out (%s%d total)" % [tilde, in_tok, out_tok, tilde, tot])
+	rows.append({"label": _tr("ui.info_tokens"), "value": ("%d in / %d out (%d total)" % [in_tok, out_tok, tot]) if tot > 0 else "—"})
 	var tps := float(meta.get("tokens_per_s", 0.0))
-	if tps > 0.0:
-		lines.append("%s%.1f tok/s" % [tilde, tps])
-	if lines.size() <= 1:
-		lines.append(_tr("ui.message_info_none"))
-	return lines
+	rows.append({"label": _tr("ui.info_speed"), "value": ("~%.1f tok/s" % tps) if tps > 0.0 else "—"})
+	return rows
+
+const MONTH_ABBR := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+## Human-friendly timestamp: "Today, 6:00 PM" / "Yesterday, 3:24 PM" /
+## "Dec 21, 2:34 PM" / "Dec 21, 2025, 2:34 PM".
+func _human_time(unix: int) -> String:
+	if unix <= 0:
+		return "—"
+	var then := Time.get_datetime_dict_from_unix_time(unix)
+	var now := Time.get_datetime_dict_from_system()
+	var hour := int(then.get("hour", 0))
+	var h12 := hour % 12
+	if h12 == 0:
+		h12 = 12
+	var hm := "%d:%02d %s" % [h12, int(then.get("minute", 0)), "AM" if hour < 12 else "PM"]
+	var ty := int(then.get("year", 0))
+	var tm := int(then.get("month", 0))
+	var td := int(then.get("day", 0))
+	if ty == int(now.get("year", 0)) and tm == int(now.get("month", 0)) and td == int(now.get("day", 0)):
+		return "Today, " + hm
+	var yest := Time.get_datetime_dict_from_unix_time(maxi(0, Time.get_unix_time_from_system() - 86400))
+	if ty == int(yest.get("year", 0)) and tm == int(yest.get("month", 0)) and td == int(yest.get("day", 0)):
+		return "Yesterday, " + hm
+	var month: String = MONTH_ABBR[clampi(tm - 1, 0, 11)]
+	if ty == int(now.get("year", 0)):
+		return "%s %d, %s" % [month, td, hm]
+	return "%s %d, %d, %s" % [month, td, ty, hm]
 
 func _delete_message(panel: Control, log_id: String) -> void:
 	if panel != null:
@@ -1146,10 +1304,11 @@ func _begin_assistant_message() -> void:
 	_active_content_body.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_active_content_body.add_theme_constant_override("separation", 8)
 	head_row.add_child(_active_content_body)
-	# The ⓘ info button sits on the RIGHT edge of the bubble (top-aligned),
-	# quiet at 50% opacity until hovered.
+	# The info icon button sits on the RIGHT edge of the bubble (top-aligned),
+	# invisible until the pointer is over the message bubble.
 	var info_btn := _make_info_button(func() -> Dictionary: return _last_query_meta)
 	head_row.add_child(info_btn)
+	_set_info_hover_target(_active_assistant_panel, info_btn)
 	_add_message_bubble(_active_assistant_panel, false, true)
 
 func _finish_assistant_message(text: String, is_error: bool = false) -> void:

@@ -38,6 +38,34 @@ func apply_hover_fade(button: Button, rest_alpha: float = ICON_REST_ALPHA) -> vo
 		tw.tween_property(button, "modulate:a", rest_alpha, 0.15)
 	)
 
+# --- runtime-drawn icons -------------------------------------------------------
+
+## The info icon (circle + "i"), drawn at runtime so the repo stays media-free.
+## Distance-field coverage gives smooth edges at small sizes; callers pass the
+## colour (theme muted text) and the pixel size.
+func info_icon_texture(color: Color, size: int = 22) -> ImageTexture:
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var c := float(size) * 0.5
+	var radius := c - 2.0
+	var stroke := 1.5
+	var dot_r := radius * 0.13
+	var stem_r := radius * 0.105
+	var stem_y0 := radius * 0.02
+	var stem_y1 := radius * 0.53
+	for y in size:
+		for x in size:
+			var p := Vector2(float(x) + 0.5 - c, float(y) + 0.5 - c)
+			var a := 0.0
+			# Circle outline.
+			a = maxf(a, clampf(stroke * 0.5 + 0.5 - absf(p.length() - radius), 0.0, 1.0))
+			# "i" dot (upper).
+			a = maxf(a, clampf(dot_r + 0.5 - (p - Vector2(0.0, -radius * 0.44)).length(), 0.0, 1.0))
+			# "i" stem (capsule below the dot).
+			var stem := Vector2(p.x, p.y - clampf(p.y, stem_y0, stem_y1))
+			a = maxf(a, clampf(stem_r + 0.5 - stem.length(), 0.0, 1.0))
+			img.set_pixel(x, y, Color(color.r, color.g, color.b, a))
+	return ImageTexture.create_from_image(img)
+
 # --- the canonical icon button ------------------------------------------------
 
 ## The one icon button. Flat, no focus ring, consistent sizing, shared hover

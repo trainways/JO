@@ -579,14 +579,12 @@ func _make_provider_config_grid(provider_id: String) -> GridContainer:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
-	grid.add_child(_make_field_label(_tr("config.enabled")))
 	var enabled := CheckBox.new()
 	enabled.name = "Enabled"
 	enabled.button_pressed = bool(provider_cfg.get("enabled", false))
 	enabled.text = _tr("config.use_provider")
 	_style_checkbox(enabled)
-	grid.add_child(enabled)
-	grid.add_child(_make_field_label(_tr("config.endpoint")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.enabled")), enabled)
 	var endpoint := LineEdit.new()
 	endpoint.name = "Endpoint"
 	endpoint.text = String(provider_cfg.get("api_endpoint", ""))
@@ -594,8 +592,7 @@ func _make_provider_config_grid(provider_id: String) -> GridContainer:
 	endpoint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	endpoint.custom_minimum_size = Vector2(260, 28)
 	_style_line_edit(endpoint)
-	grid.add_child(endpoint)
-	grid.add_child(_make_field_label(_tr("config.default_model")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.endpoint")), endpoint, {"min_height": 28.0})
 	var model_row := HBoxContainer.new()
 	model_row.add_theme_constant_override("separation", 6)
 	var model_option := OptionButton.new()
@@ -613,7 +610,7 @@ func _make_provider_config_grid(provider_id: String) -> GridContainer:
 	)
 	model_row.add_child(model_option)
 	model_row.add_child(refresh)
-	grid.add_child(model_row)
+	Organisms.form_row(grid, _make_field_label(_tr("config.default_model")), model_row)
 	provider_sections[provider_id] = grid
 	return grid
 
@@ -668,7 +665,6 @@ func _make_splash_tab() -> Control:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	panel.add_child(grid)
-	grid.add_child(_make_field_label(_tr("config.splash_image")))
 	var img_row := HBoxContainer.new()
 	img_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	img_row.add_theme_constant_override("separation", 6)
@@ -685,8 +681,7 @@ func _make_splash_tab() -> Control:
 		_browse_file(img_edit, "*.png, *.jpg, *.jpeg, *.webp, *.gif", _tr("config.splash_image"))
 	)
 	img_row.add_child(img_browse)
-	grid.add_child(img_row)
-	grid.add_child(_make_field_label(_tr("config.splash_audio")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.splash_image")), img_row)
 	var audio_row := HBoxContainer.new()
 	audio_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	audio_row.add_theme_constant_override("separation", 6)
@@ -703,9 +698,8 @@ func _make_splash_tab() -> Control:
 		_browse_file(audio_edit, "*.mp3, *.ogg, *.wav", _tr("config.splash_audio"))
 	)
 	audio_row.add_child(audio_browse)
-	grid.add_child(audio_row)
-	grid.add_child(_make_field_label(_tr("config.splash_mute")))
-	grid.add_child(_make_checkbox_cell(
+	Organisms.form_row(grid, _make_field_label(_tr("config.splash_audio")), audio_row)
+	Organisms.form_row(grid, _make_field_label(_tr("config.splash_mute")), _make_checkbox_cell(
 		"SplashMute",
 		bool(config_manager.get_setting("splash_mute", false)),
 		_tr("config.splash_mute_hint")
@@ -741,7 +735,6 @@ func _make_voice_tab() -> Control:
 	grid.add_theme_constant_override("v_separation", 10)
 	panel.add_child(grid)
 	# Microphone device + test.
-	grid.add_child(_make_field_label(_tr("config.voice_mic_device")))
 	var dev_row := HBoxContainer.new()
 	dev_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dev_row.add_theme_constant_override("separation", 6)
@@ -762,9 +755,8 @@ func _make_voice_tab() -> Control:
 	test_btn.toggle_mode = true
 	test_btn.toggled.connect(_on_mic_test_toggled)
 	dev_row.add_child(test_btn)
-	grid.add_child(dev_row)
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_mic_device")), dev_row)
 	# Level meter (the mic test's feedback).
-	grid.add_child(_make_field_label(_tr("config.voice_mic_level")))
 	var meter := ProgressBar.new()
 	meter.name = "VoiceMicLevel"
 	meter.min_value = 0.0
@@ -772,61 +764,53 @@ func _make_voice_tab() -> Control:
 	meter.show_percentage = false
 	meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meter.custom_minimum_size = Vector2(0, 10)
-	grid.add_child(meter)
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_mic_level")), meter)
 	# Wake word.
-	grid.add_child(_make_field_label(_tr("config.voice_wake_word")))
 	var wake_edit := LineEdit.new()
 	wake_edit.name = "VoiceWakeWord"
 	wake_edit.text = String(config_manager.get_setting("voice_wake_word", "hey"))
 	wake_edit.placeholder_text = _tr("config.voice_wake_hint")
 	_style_line_edit(wake_edit)
-	grid.add_child(wake_edit)
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_wake_word")), wake_edit)
 	# Voice-detection thresholds.
-	grid.add_child(_make_field_label(_tr("config.voice_vad_open")))
 	var open_slider := HSlider.new()
 	open_slider.name = "VoiceVadOpen"
 	open_slider.min_value = 0.01
 	open_slider.max_value = 1.0
 	open_slider.step = 0.01
 	open_slider.value = float(config_manager.get_setting("voice_vad_open", 0.12))
-	grid.add_child(open_slider)
-	grid.add_child(_make_field_label(_tr("config.voice_vad_close")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_vad_open")), open_slider)
 	var close_slider := HSlider.new()
 	close_slider.name = "VoiceVadClose"
 	close_slider.min_value = 0.01
 	close_slider.max_value = 1.0
 	close_slider.step = 0.01
 	close_slider.value = float(config_manager.get_setting("voice_vad_close", 0.06))
-	grid.add_child(close_slider)
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_vad_close")), close_slider)
 	# Barge-in + speak replies.
-	grid.add_child(_make_field_label(_tr("config.voice_barge_in")))
-	grid.add_child(_make_checkbox_cell("VoiceBargeIn",
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_barge_in")), _make_checkbox_cell("VoiceBargeIn",
 		bool(config_manager.get_setting("voice_barge_in", true)),
 		_tr("config.voice_barge_in_hint")))
-	grid.add_child(_make_field_label(_tr("config.voice_speak")))
-	grid.add_child(_make_checkbox_cell("VoiceSpeak",
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_speak")), _make_checkbox_cell("VoiceSpeak",
 		bool(config_manager.get_setting("voice_speak", false)),
 		_tr("config.voice_speak_hint")))
 	# OpenAI-compatible transcription door.
-	grid.add_child(_make_field_label(_tr("config.voice_stt_model")))
 	var model_edit := LineEdit.new()
 	model_edit.name = "VoiceSttModel"
 	model_edit.text = String(config_manager.get_setting("voice_stt_model", "whisper-1"))
 	_style_line_edit(model_edit)
-	grid.add_child(model_edit)
-	grid.add_child(_make_field_label(_tr("config.voice_stt_endpoint")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_stt_model")), model_edit)
 	var ep_edit := LineEdit.new()
 	ep_edit.name = "VoiceSttEndpoint"
 	ep_edit.text = String(config_manager.get_setting("voice_stt_endpoint", ""))
 	ep_edit.placeholder_text = _tr("config.voice_stt_endpoint_hint")
 	_style_line_edit(ep_edit)
-	grid.add_child(ep_edit)
-	grid.add_child(_make_field_label(_tr("config.voice_stt_api_key")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_stt_endpoint")), ep_edit)
 	var key_edit := LineEdit.new()
 	key_edit.name = "VoiceSttApiKey"
 	key_edit.text = String(config_manager.get_setting("voice_stt_api_key", ""))
 	_style_line_edit(key_edit)
-	grid.add_child(key_edit)
+	Organisms.form_row(grid, _make_field_label(_tr("config.voice_stt_api_key")), key_edit)
 	return scroll
 
 func _on_mic_test_toggled(on: bool) -> void:

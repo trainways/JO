@@ -129,7 +129,6 @@ var _pending_attachments: Array = []
 const AUTOCOMPLETE_MAX_HEIGHT := 120
 const ModelCapabilities := preload("res://scripts/model_capabilities.gd")
 const ComposerAttachments := preload("res://scripts/composer_attachments.gd")
-const ThinkingTags := preload("res://scripts/thinking_tags.gd")
 const MessageModel := preload("res://scripts/message_model.gd")
 const CompletionSegments := preload("res://scripts/completion_segments.gd")
 const ContextVars := preload("res://scripts/context_vars.gd")
@@ -874,12 +873,6 @@ func _escape_bbcode(text: String) -> String:
 	tag_regex.compile("\\[/?(?:font_size|color|b|i|u)(?:=[^\\]]+)?\\]")
 	cleaned = tag_regex.sub(cleaned, "", true)
 	return cleaned.replace("[", "[lb]").replace("]", "[rb]")
-
-func _decode_bbcode_brackets(text: String) -> String:
-	return text.replace("[lb]", "[").replace("[rb]", "]")
-
-func _normalize_thinking_tags(text: String) -> String:
-	return ThinkingTags.replace_xml_thinking_tags(text)
 
 func _apply_inline_markdown(line: String) -> String:
 	var formatted: String = _escape_bbcode(line)
@@ -5564,12 +5557,6 @@ func _on_send_timeout() -> void:
 		_set_status(_tr("ui.status_timed_out"))
 
 var _send_timeout_timer: Timer = null
-
-func _has_conversation_messages() -> bool:
-	for child in messages_container.get_children():
-		if child is Control and child.name != "TopSpacer" and child.name != "EmptyStateHint":
-			return true
-	return false
 
 func _active_messages_count() -> int:
 	# Source of truth for "is there a conversation": the restored history.

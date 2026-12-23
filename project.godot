@@ -22,6 +22,10 @@ config/icons=PackedStringArray("res://assets/blank.png")
 
 driver/enable_input=true
 
+[display]
+
+window/size/mode=2
+
 [debug]
 
 gdscript/warnings/inference_on_variant=1

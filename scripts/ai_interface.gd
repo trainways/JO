@@ -3498,9 +3498,11 @@ func _animate_to_fullscreen() -> void:
 	var win := get_window()
 	if win == null:
 		return
-	# Backstop: re-assert full screen + full scale (the launch window already
-	# requests it; this catches a window manager that ignored the early set).
-	win.mode = Window.MODE_MAXIMIZED
+	# Backstop: the window is born maximised (display/window/size/mode), so this
+	# only re-asserts the mode if a window manager ignored the launch set — it
+	# never re-resizes a window that is already maximised.
+	if win.mode != Window.MODE_MAXIMIZED:
+		win.mode = Window.MODE_MAXIMIZED
 	win.content_scale_factor = FULL_SCALE_FACTOR
 
 # Self-update from GitHub Releases (exported builds only — see

@@ -229,15 +229,19 @@ func _ready() -> void:
 	# the working agent's active skill is known.
 	_setup_web_links()
 	_apply_skill_media()
+	_setup_backdrop()
 	_refresh_viewer()
 	# The active skill's frontmatter "model" drives the provider/model selection.
 	_apply_skill_model()
-	# Onboarding gate: a home that has not finished setup (or is mid-introductions)
-	# takes the simpler flow — the setup wizard / chat-only introductions supply
-	# the first message, so the normal greeting bootstrap is skipped.
+	# Onboarding gate (config-first, one flow): a home that has not finished
+	# setup takes the simpler path — the setup wizard supplies the first
+	# message, then chat-only introductions; the normal greeting bootstrap is
+	# skipped for them. --hello re-runs the setup wizard on an established
+	# home through this same gate (the AI-name hint rides along, but the
+	# setup list owns the pages).
 	var setup_state := Onboarding.get_setup_state()
 	var onboarded := bool(setup_state.get("onboarded", false))
-	if not onboarded:
+	if Onboarding.setup_wizard_needed(onboarded, bool(Onboarding.hello_request().get("requested", false))):
 		call_deferred("_launch_setup_wizard")
 	elif bool(setup_state.get("introductions", true)):
 		call_deferred("_enter_introductions")
@@ -3015,6 +3019,7 @@ func _on_configuration_saved() -> void:
 		locale_manager.reload_locale()
 	_apply_locale()
 	_update_history_popup_styles()
+	_setup_backdrop()
 	_set_status(_tr("ui.status_config_saved"))
 
 func _get_selected_capabilities() -> Dictionary:
@@ -3462,6 +3467,20 @@ func _settle_intro() -> void:
 	# reveal tween was cut short.
 	_reveal_ui()
 	_animate_to_fullscreen()
+
+# --- backdrop (delegated to backdrop_layer.gd) -------------------------------
+
+var _backdrop: RefCounted = null
+
+## (Re)build the backdrop appearance layer from the current config. Called at
+## startup and after a config save so toggle/folder/animation changes land live.
+func _setup_backdrop() -> void:
+	if config_manager == null:
+		return
+	if _backdrop == null:
+		_backdrop = preload("res://scripts/backdrop_layer.gd").new()
+		_backdrop.setup(config_manager)
+	_backdrop.refresh(self)
 
 # The launch choreography hides the chrome (RootVBox) while the splash ramps,
 # then fades it in as the splash dims — nothing just "appears".
@@ -4620,6 +4639,10 @@ func _on_setup_wizard_completed() -> void:
 	var setup_state := Onboarding.get_setup_state()
 	if bool(setup_state.get("onboarded", false)) and bool(setup_state.get("introductions", true)):
 		_enter_introductions()
+	elif _active_messages_count() == 0:
+		# A --hello re-run over an established home skips the introductions;
+		# keep the "chat is never empty" guarantee if it carries no messages.
+		call_deferred("_bootstrap_chat", false)
 
 ## Refresh _context_doc from jo.json (the setup helpers write the file directly;
 ## this keeps the in-memory doc — and every later write from it — in sync).

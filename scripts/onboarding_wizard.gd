@@ -1,21 +1,17 @@
 extends Control
 
-## Modal operator wizard — presents a defaults/tools/*.md inputSchema one
-## question per step (title + description + its form control), validates with
-## helpful named warnings, merges the answers with the bundled defaults and
-## saves the result into the .jo home. Shown by main_script.gd BEFORE the
-## standard UI loads — one per requested --{tool-name}, queued sequentially.
-## `completed` hands over to the next queued tool (or the normal experience,
-## whose first greeting comes from the hello greetings); `cancelled` skips
-## the rest of the queue.
+## Modal onboarding wizard — presents the mode:setup skill's setup list one
+## control per step (title + description + its form control), validates with
+## helpful named warnings, and saves the answers into the working agent's
+## context (marking the home onboarded). Shown by the UI's launch gate
+## (ai_interface.gd) on a home that has not finished setup; `completed` hands
+## over to the chat-only introductions phase (or the normal UX).
 ##
 ## Taste contract (SPEC §10): calm eased fades, generous legible type, one
 ## hover language, forgiving validation — every failure named, nothing lost.
 
 signal completed
-signal cancelled
 
-const AdminTools := preload("res://scripts/admin_tools.gd")
 const Onboarding := preload("res://scripts/onboarding.gd")
 const ThemeManager := preload("res://scripts/theme_manager.gd")
 const LocaleManager := preload("res://scripts/locale_manager.gd")
@@ -37,29 +33,17 @@ const FADE_OUT_SECONDS := 0.4
 
 var _doc := {}
 var _fields: Array = []
-var _greetings: Array = []
 var _index := 0
 var _answers := {}
-var _cancellable := false
 var _busy := false
 var _closing := false
-var _tool_id := "hello"
-var _cli_arg := ""
-# Onboarding setup mode: pages come from a mode:setup skill document (see
-# setup_for_onboarding) instead of a bundled tool document.
-var _setup_mode := false
+## The mode:setup skill document (Onboarding.load_setup_doc) the pages come
+## from. Set via setup_for_onboarding before add_child so _ready builds from it.
 var _setup_doc := {}
 
-## Queue entry point — called before add_child so _ready builds from it.
-func setup(tool_id: String, cli_arg: String) -> void:
-	_tool_id = tool_id if not tool_id.is_empty() else "hello"
-	_cli_arg = cli_arg
-
-## Onboarding setup entry point — called before add_child so _ready builds from
-## the mode:setup skill document (Onboarding.load_setup_doc) instead of a tool
-## document. Answers land in the working agent's context, not a tool result.
+## Onboarding entry point — called before add_child so _ready builds from the
+## mode:setup skill document. Answers land in the working agent's context.
 func setup_for_onboarding(doc: Dictionary) -> void:
-	_setup_mode = true
 	_setup_doc = doc
 
 var _theme: RefCounted = null
@@ -85,7 +69,6 @@ var _desc_label: Label = null
 var _control_host: VBoxContainer = null
 var _warning_label: Label = null
 var _buttons_row: HBoxContainer = null
-var _cancel_button: Button = null
 var _back_button: Button = null
 var _next_button: Button = null
 var _current_control: Control = null
@@ -111,31 +94,11 @@ func _ready() -> void:
 	_col_error = _theme.col("error_accent", FALLBACK_ERROR)
 	_col_on_accent = Color(0.05, 0.06, 0.08) if _col_accent.get_luminance() > 0.45 else Color.WHITE
 
-	if _setup_mode:
-		# Onboarding setup: the pages are the mode:setup skill's setup list,
-		# already normalised into field descriptors by load_setup_doc.
-		_doc = _setup_doc
-		_fields = _doc.get("fields", [])
-		_greetings = _doc.get("greetings", [])
-		_cancellable = false
-		_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), {})
-	else:
-		_doc = Onboarding.load_doc(AdminTools.doc_path(_tool_id))
-		if not bool(_doc.get("ok", false)):
-			push_error("JO: tool document '%s' failed — %s" % [_tool_id, String(_doc.get("error", ""))])
-			_build_chrome()
-			_show_doc_error(String(_doc.get("error", "")))
-			_fade_in()
-			return
-		_fields = _doc.get("fields", [])
-		_greetings = _doc.get("greetings", [])
-		# A queued tool always arrives via an explicit --{tool-name} request; any
-		# optional hint rides in _cli_arg (pre-fills a field keyed "name"). The
-		# first-run hello is mandatory (home still missing when its ready runs);
-		# any operation over an established home may be cancelled.
-		var req := {"requested": true, "ai_name": _cli_arg}
-		_cancellable = not Onboarding.jo_home_missing()
-		_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), req)
+	# Onboarding setup: the pages are the mode:setup skill's setup list,
+	# already normalised into field descriptors by load_setup_doc.
+	_doc = _setup_doc
+	_fields = _doc.get("fields", [])
+	_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), {})
 	_build_chrome()
 	_show_step(0)
 	_fade_in()
@@ -221,11 +184,6 @@ func _build_chrome() -> void:
 	_buttons_row = HBoxContainer.new()
 	_buttons_row.add_theme_constant_override("separation", 10)
 	_vbox.add_child(_buttons_row)
-
-	_cancel_button = _make_ghost_button(_tr("ui.onboarding.cancel"))
-	_cancel_button.pressed.connect(_on_cancel)
-	_cancel_button.visible = false
-	_buttons_row.add_child(_cancel_button)
 
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -460,103 +418,44 @@ func _on_back() -> void:
 		_answers[String(field.get("key", ""))] = _collect_raw()
 	_show_step(_index - 1)
 
-func _on_cancel() -> void:
-	if not _cancellable or _busy or _closing:
-		return
-	_close_without_saving()
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		var key := (event as InputEventKey).keycode
-		if key == KEY_ESCAPE:
-			_on_cancel()
-
 func _finish() -> void:
 	if _busy or _closing:
 		return
 	_busy = true
-	if _setup_mode:
-		# Onboarding: merge the answers into the working agent's context and
-		# mark the home onboarded (jo.json), not a tool result.
-		var result := Onboarding.save_setup_answers(_answers)
-		if not bool(result.get("ok", false)):
-			_busy = false
-			_show_warning("ui.onboarding.save_failed", [String(result.get("error", ""))])
-			return
-	else:
-		var result := AdminTools.complete(_tool_id, _answers, _greetings)
-		if not bool(result.get("ok", false)):
-			_busy = false
-			push_error("JO: tool '%s' save failed — %s" % [_tool_id, String(result.get("error", ""))])
-			_show_warning("ui.onboarding.save_failed", [String(result.get("error", ""))])
-			return
+	# Onboarding: merge the answers into the working agent's context and mark
+	# the home onboarded (jo.json).
+	var result := Onboarding.save_setup_answers(_answers)
+	if not bool(result.get("ok", false)):
+		_busy = false
+		_show_warning("ui.onboarding.save_failed", [String(result.get("error", ""))])
+		return
 	_busy = false
-	_hand_over(true)
+	_hand_over()
 
-## Hand-over: the next queued tool (or the standard UX) starts underneath —
+## Hand-over: the introductions phase (or the standard UX) starts underneath —
 ## signal emitted first — then this wizard dissolves on top of it (z_index
 ## keeps it above while fading): a calm crossfade, never a cut through void.
-func _hand_over(saved: bool) -> void:
+func _hand_over() -> void:
 	if _closing:
 		return
 	_closing = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if saved:
-		completed.emit()
-	else:
-		cancelled.emit()
+	completed.emit()
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, FADE_OUT_SECONDS).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(queue_free)
-
-func _close_without_saving() -> void:
-	_hand_over(false)
 
 func _fade_in() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 1.0, FADE_IN_SECONDS).set_ease(Tween.EASE_OUT)
 
-# --- warnings & error states ---------------------------------------------------
+# --- warnings -------------------------------------------------------------------
 
 func _show_warning(key: String, args: Array = []) -> void:
 	_warning_label.text = _tr(key, args)
 
 func _hide_warning() -> void:
 	_warning_label.text = ""
-
-func _show_doc_error(detail: String) -> void:
-	_header_title.text = _tr("ui.onboarding.doc_title")
-	_step_label.text = ""
-	_question_label.text = _tr("ui.onboarding.doc_missing", [detail])
-	_desc_label.visible = false
-	_back_button.visible = false
-	_next_button.text = _tr("ui.onboarding.continue_anyway")
-	_next_button.pressed.disconnect(_on_next)
-	_next_button.pressed.connect(_close_without_saving)
-	# The cancel slot becomes Retry while the document is broken.
-	_cancel_button.visible = true
-	_cancel_button.text = _tr("ui.onboarding.retry")
-	_cancel_button.pressed.disconnect(_on_cancel)
-	_cancel_button.pressed.connect(_retry_doc)
-
-func _retry_doc() -> void:
-	_doc = Onboarding.load_doc(AdminTools.doc_path(_tool_id))
-	if bool(_doc.get("ok", false)):
-		_fields = _doc.get("fields", [])
-		_greetings = _doc.get("greetings", [])
-		var req := {"requested": true, "ai_name": _cli_arg}
-		_answers = Onboarding.prefill_values(_fields, Onboarding.existing_context(), req)
-		_back_button.visible = true
-		_cancel_button.visible = _cancellable
-		_cancel_button.text = _tr("ui.onboarding.cancel")
-		_cancel_button.pressed.disconnect(_retry_doc)
-		_cancel_button.pressed.connect(_on_cancel)
-		_next_button.pressed.disconnect(_close_without_saving)
-		_next_button.pressed.connect(_on_next)
-		_show_step(0)
-	else:
-		push_error("JO: tool '%s' document still failing — %s" % [_tool_id, String(_doc.get("error", ""))])
-		_question_label.text = _tr("ui.onboarding.doc_missing", [String(_doc.get("error", ""))])
 
 # --- input styling --------------------------------------------------------------
 

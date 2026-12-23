@@ -1,23 +1,21 @@
 extends RefCounted
 
-## Onboarding core — the hello tool, its schema, validation, and the
-## merge/save rider.
+## Onboarding core — the setup document builder, its validation, and the
+## context/save rider for the config-first onboarding flow.
 ##
-## Pure decisions (argument parsing, schema normalisation, validation,
-## dotted-path context merging, document building) are static functions the
-## probe exercises headlessly; filesystem work is thin and isolated in
-## save_results(). The modal UI lives in onboarding_wizard.gd; the startup
-## gate is main_script.gd.
+## Pure decisions (argument parsing, validation, dotted-path context merging,
+## document building) are static functions the probe exercises headlessly;
+## filesystem work is thin and isolated in save_setup_answers(). The modal UI
+## lives in onboarding_wizard.gd; the launch gate is ai_interface.gd's
+## onboarding section.
 ##
-## Trigger: first run (no .jo home discovered — CWD/.jo then ~/.jo, the
-## discovery order owned by app_paths.gd) or the --hello command-line flag
-## (optionally carrying a new AI name: --hello Nova / --hello=Nova).
+## Trigger: the launch gate runs the setup wizard whenever the home is not
+## onboarded (context.setup) — config-first, one flow for fresh and existing
+## homes. --hello (optionally carrying an AI name: --hello Nova / --hello=Nova)
+## re-runs the same wizard on an established home.
 
 const AppPaths := preload("res://scripts/app_paths.gd")
-const SkillsManager := preload("res://scripts/skills_manager.gd")
 
-## The operator-facing tool document (same markdown pattern as skills).
-const HELLO_DOC_PATH := "res://defaults/tools/hello.md"
 ## Bundled defaults — re-read at completion time (they may have changed, so
 ## everything stays config-driven).
 const BUNDLED_DEFAULTS_PATH := "res://defaults/default.json"
@@ -67,21 +65,11 @@ static func hello_request() -> Dictionary:
 
 ## --- trigger ----------------------------------------------------------------
 
-## Pure decision: onboarding runs when --hello was requested or no .jo home
-## exists yet. Once onboarded the .jo home exists, so the wizard never runs
-## again unless --hello is used.
-static func onboard_needed(requested: bool, jo_home_missing: bool) -> bool:
-	return requested or jo_home_missing
-
-static func needs_onboarding() -> bool:
-	var req := hello_request()
-	return onboard_needed(bool(req.get("requested", false)), AppPaths.jo_dir().is_empty())
-
-## True while no .jo home exists yet (CWD/.jo, then ~/.jo — app_paths owns
-## the order). Read-only: never creates anything, so it cannot defeat the
-## first-run trigger it helps decide.
-static func jo_home_missing() -> bool:
-	return AppPaths.jo_dir().is_empty()
+## Pure decision: the setup wizard runs when the home is not yet onboarded
+## (context.setup), or when --hello explicitly asks for a re-run on an
+## established home. Config-first — one flow, no home-existence trigger.
+static func setup_wizard_needed(onboarded: bool, hello_requested: bool) -> bool:
+	return not onboarded or hello_requested
 
 ## --- bundled content seeding ------------------------------------------------
 
@@ -159,46 +147,6 @@ static func _seed_copy_dir(src_dir: String, dest_dir: String) -> int:
 	src.list_dir_end()
 	return copied
 
-## --- tool document ----------------------------------------------------------
-
-static func _doc_fail(error: String) -> Dictionary:
-	return {"ok": false, "error": error, "title": "", "fields": [], "greetings": []}
-
-## Load + parse a tool document with the SAME parser skills use.
-## Returns {"ok", "error", "title", "fields", "greetings"} — fields are
-## normalised typed descriptors (see normalize_fields).
-static func load_doc(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return _doc_fail("tool document missing at %s" % path)
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return _doc_fail("tool document unreadable at %s" % path)
-	var content := f.get_as_text()
-	f.close()
-	var parser := SkillsManager.new()
-	var doc: Dictionary = parser.parse_skill_document(content)
-	var front: Dictionary = doc.get("front", {})
-	if front.is_empty():
-		return _doc_fail("hello document has no frontmatter")
-	var fields := normalize_fields(front.get("inputSchema", []))
-	if fields.is_empty():
-		return _doc_fail("hello document defines no inputSchema fields")
-	var greetings: Array = []
-	var g: Variant = front.get("greetings", [])
-	if g is Array:
-		greetings = g
-	return {
-		"ok": true,
-		"error": "",
-		"title": String(front.get("title", "Hello")),
-		"fields": fields,
-		"greetings": greetings,
-	}
-
-## The first-boot tool document at its canonical bundled path.
-static func load_hello_doc() -> Dictionary:
-	return load_doc(HELLO_DOC_PATH)
-
 ## Coercion helpers — the mini-YAML parser yields strings for everything.
 static func _as_bool(v: Variant) -> bool:
 	if v is bool:
@@ -221,46 +169,6 @@ static func _as_float(v: Variant) -> float:
 	if v is int:
 		return float(v)
 	return str(v).strip_edges().to_float()
-
-## Normalise raw schema entries into typed field descriptors. Supports the
-## limited control set: text (short text), number (short number), long_text,
-## choice (enum, needs options), toggle (boolean). Constraints: required,
-## minLength/maxLength (text), minimum/maximum (number), default. Unknown
-## controls fall back to text; entries without a key are skipped.
-static func normalize_fields(raw: Variant) -> Array:
-	var out: Array = []
-	if not (raw is Array):
-		return out
-	for item in raw:
-		if not (item is Dictionary):
-			continue
-		var d: Dictionary = item
-		var key := String(d.get("key", "")).strip_edges()
-		if key.is_empty():
-			continue
-		var control := String(d.get("control", "text")).strip_edges().to_lower()
-		if not (control in ["text", "number", "long_text", "choice", "toggle"]):
-			control = "text"
-		var options: Array = []
-		var opts_raw: Variant = d.get("options", [])
-		if opts_raw is Array:
-			for o in opts_raw:
-				options.append(String(o))
-		out.append({
-			"key": key,
-			"control": control,
-			"title": String(d.get("title", key)),
-			"description": String(d.get("description", "")),
-			"required": _as_bool(d.get("required", false)),
-			"min_length": _as_int(d.get("minLength", 0)),
-			"max_length": _as_int(d.get("maxLength", 0)),
-			"minimum": _as_float(d.get("minimum", 0.0)),
-			"maximum": _as_float(d.get("maximum", 0.0)),
-			"has_bounds": d.has("minimum") or d.has("maximum"),
-			"options": options,
-			"default": d.get("default", ""),
-		})
-	return out
 
 ## --- context paths ----------------------------------------------------------
 
@@ -319,8 +227,9 @@ static func existing_context() -> Dictionary:
 ## `setup.form.context.operator.name` writes `context.operator.name`), with the
 ## label/comment taken from the i18n envelope. A `type: chat` entry is not a
 ## field: it marks the introductions phase (maxMessageCount), and the skill's
-## markdown body primes that conversation. Returns the load_doc shape plus
-## introductions metadata; {ok:false} when no setup skill defines a setup list.
+## markdown body primes that conversation. Returns {ok, error, title, fields,
+## greetings} plus the introductions metadata; {ok:false} when no setup skill
+## defines a setup list.
 static func load_setup_doc(skills: Dictionary, locale: RefCounted = null) -> Dictionary:
 	var ids: Array = skills.keys()
 	ids.sort()
@@ -571,15 +480,7 @@ static func _validate_choice(field: Dictionary, raw: Variant, required: bool) ->
 		return _err("ui.onboarding.invalid_choice")
 	return _ok(s)
 
-## --- merge & save -----------------------------------------------------------
-
-static func _deep_merge_into(base: Dictionary, over: Dictionary) -> void:
-	for key in over.keys():
-		var ov: Variant = over[key]
-		if ov is Dictionary and base.has(key) and (base[key] is Dictionary):
-			_deep_merge_into(base[key], ov)
-		else:
-			base[key] = ov
+## --- bundled defaults & palette ---------------------------------------------
 
 ## The bundled defaults document, re-read fresh ({ } when unreadable — the
 ## caller fails loud on that, L8).
@@ -597,101 +498,3 @@ static func bundled_defaults() -> Dictionary:
 ## manager's expected surface (works before the real config manager exists).
 static func palette_source() -> RefCounted:
 	return BundledDefaultsConfig.new(bundled_defaults())
-
-## Build the document to save — PURE. Chain: bundled defaults ← existing user
-## config ← onboarding overrides. The answers land in the context at their
-## dotted paths ("operator.name" nests); the hello greetings prime
-## prompt.messages ONLY when no base messages exist yet (never stomp a user's
-## own greeting base).
-static func build_merged_document(bundled: Dictionary, user_existing: Dictionary, form: Dictionary, greetings: Array) -> Dictionary:
-	var merged := bundled.duplicate(true)
-	_deep_merge_into(merged, user_existing)
-	# Context overrides at their dotted paths.
-	var ctx_over := {}
-	for key in form.keys():
-		context_set(ctx_over, String(key), form[key])
-	if not ctx_over.is_empty():
-		var ctx_raw: Variant = merged.get("context", {})
-		var ctx_dict: Dictionary = ctx_raw if ctx_raw is Dictionary else {}
-		_deep_merge_into(ctx_dict, ctx_over)
-		merged["context"] = ctx_dict
-	# Greeting priming — the standard greeting pattern's config base slot.
-	var prompt_raw: Variant = merged.get("prompt", {})
-	var prompt_dict: Dictionary = prompt_raw if prompt_raw is Dictionary else {}
-	var msgs: Variant = prompt_dict.get("messages", [])
-	var existing_msgs: Array = msgs if msgs is Array else []
-	if existing_msgs.is_empty() and not greetings.is_empty():
-		prompt_dict["messages"] = greetings.duplicate(true)
-		merged["prompt"] = prompt_dict
-	return merged
-
-## Persist onboarding results — the thin rider. Creates the .jo home at the
-## moment of completion (preferring ~/.jo, per app_paths), writes
-## default.json (the merged document) and seeds/merges the working agent
-## jo.json — context only, so history and every other field survive. An
-## existing-but-corrupt agent file is a loud failure, never clobbered.
-## Returns {"ok", "error", "defaults_path", "agent_path"}.
-static func save_results(form: Dictionary, greetings: Array) -> Dictionary:
-	var fail := {"ok": false, "error": "", "defaults_path": "", "agent_path": ""}
-	# Existing user config (before the home is possibly created) wins over
-	# bundled defaults — L10, config overrides, never replaces blindly.
-	var dir_before := AppPaths.jo_dir()
-	var user_existing := {}
-	if not dir_before.is_empty():
-		var up := dir_before.path_join("default.json")
-		if FileAccess.file_exists(up):
-			var uf := FileAccess.open(up, FileAccess.READ)
-			if uf == null:
-				fail["error"] = "user config unreadable at %s" % up
-				return fail
-			var uparsed: Variant = JSON.parse_string(uf.get_as_text())
-			uf.close()
-			if not (uparsed is Dictionary):
-				fail["error"] = "user config corrupt at %s" % up
-				return fail
-			user_existing = uparsed
-	var bundled := bundled_defaults()
-	if bundled.is_empty():
-		fail["error"] = "bundled defaults unreadable at %s" % BUNDLED_DEFAULTS_PATH
-		return fail
-	var merged := build_merged_document(bundled, user_existing, form, greetings)
-	# Completion moment — only NOW may the .jo home come into being.
-	var root := AppPaths.data_root()
-	var defaults_path := root.path_join("default.json")
-	var out := FileAccess.open(defaults_path, FileAccess.WRITE)
-	if out == null:
-		fail["error"] = "could not write %s" % defaults_path
-		return fail
-	out.store_string(JSON.stringify(merged, "\t"))
-	out.close()
-	# Seed the working agent so ${context.*} resolves for the first
-	# conversation (window title, name badge, greetings all read it).
-	var agent_path := root.path_join("jo.json")
-	var agent := {}
-	if FileAccess.file_exists(agent_path):
-		var af := FileAccess.open(agent_path, FileAccess.READ)
-		if af == null:
-			fail["error"] = "working agent unreadable at %s" % agent_path
-			return fail
-		var aparsed: Variant = JSON.parse_string(af.get_as_text())
-		af.close()
-		if not (aparsed is Dictionary):
-			fail["error"] = "working agent corrupt at %s — not overwriting" % agent_path
-			return fail
-		agent = aparsed
-	var actx_raw: Variant = agent.get("context", {})
-	var actx: Dictionary = actx_raw if actx_raw is Dictionary else {}
-	for key in form.keys():
-		context_set(actx, String(key), form[key])
-	agent["context"] = actx
-	if not agent.has("id"):
-		agent["id"] = "urn:jo"
-	if not agent.has("history"):
-		agent["history"] = []
-	var a_out := FileAccess.open(agent_path, FileAccess.WRITE)
-	if a_out == null:
-		fail["error"] = "could not write %s" % agent_path
-		return fail
-	a_out.store_string(JSON.stringify(agent, "\t"))
-	a_out.close()
-	return {"ok": true, "error": "", "defaults_path": defaults_path, "agent_path": agent_path}

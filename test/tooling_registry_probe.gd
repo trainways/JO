@@ -80,17 +80,25 @@ func _fresh_registry(user_dir: String) -> RefCounted:
 # ------------------------------------------------------------- registry
 
 func _test_bundled_clean() -> void:
+	# The bundled tools tree ships empty until tools land; point the registry
+	# at a scratch fixture to exercise bundled registration without leaning on
+	# a shipped tool.
+	var dir := SANDBOX.path_join("bundled_fixture")
+	_write_file(dir.path_join("fixture.md"), _scratch_doc("fixture_tool", "Fixture"))
+	_write_file(dir.path_join("scratch_run.gd"), SCRATCH_HANDLER)
 	var reg := _fresh_registry(SANDBOX.path_join("nonexistent"))
+	reg.bundled_dir = dir
 	reg.refresh([])
-	_check(reg.faults.is_empty(), "bundled tree scans fault-free (%s)" % str(reg.faults))
-	_check(reg.docs.has("hello"), "hello registered from defaults/tools")
-	if reg.docs.has("hello"):
-		var rec: Dictionary = reg.docs["hello"]
-		_check(rec.source == "bundled", "hello sourced bundled")
-		_check(str(rec.doc.audience) == "operator", "hello keeps operator audience")
-		_check((rec.doc.input as Array).size() == 2, "hello input schema survived migration")
-		_check((rec.doc.output as Array).size() == 3, "hello output schema declared")
+	_check(reg.faults.is_empty(), "bundled fixture scans fault-free (%s)" % str(reg.faults))
+	_check(reg.docs.has("fixture_tool"), "bundled fixture registered")
+	if reg.docs.has("fixture_tool"):
+		_check(str(reg.docs["fixture_tool"].source) == "bundled", "fixture sourced bundled")
 	_check(reg.last_scan.loaded >= 1, "scan summary counts loaded docs")
+	# The real bundled tree is empty until tools ship — an absent/empty dir is
+	# not a fault (only a present-but-unopenable tree is loud).
+	var real := _fresh_registry(SANDBOX.path_join("nonexistent"))
+	real.refresh([])
+	_check(real.faults.is_empty(), "empty bundled tools dir is not a fault (%s)" % str(real.faults))
 
 func _test_edit_without_restart() -> void:
 	var dir := SANDBOX.path_join("edit")
@@ -107,14 +115,21 @@ func _test_edit_without_restart() -> void:
 		"markdown edit lands on the next refresh — no restart (phase 2 acceptance)")
 
 func _test_wholesale_override() -> void:
-	var dir := SANDBOX.path_join("override")
-	_write_file(dir.path_join("hello.md"), _scratch_doc("hello_v2", "Replaced Hello", "tool_handlers/hello_run.gd#on_call"))
-	var reg := _fresh_registry(dir)
+	# A bundled fixture + a user file of the SAME filename: the user file wins
+	# wholesale (the bundled predecessor's claim is released), and the user
+	# document may lean on the bundled handler tree.
+	var bundled := SANDBOX.path_join("override_bundled")
+	_write_file(bundled.path_join("widget.md"), _scratch_doc("widget_v1", "Widget One"))
+	_write_file(bundled.path_join("scratch_run.gd"), SCRATCH_HANDLER)
+	var user_dir := SANDBOX.path_join("override_user")
+	_write_file(user_dir.path_join("widget.md"), _scratch_doc("widget_v2", "Widget Two"))
+	var reg := _fresh_registry(user_dir)
+	reg.bundled_dir = bundled
 	reg.refresh([])
-	_check(not reg.docs.has("hello"), "bundled hello yielded to the same-named user file")
-	_check(reg.docs.has("hello_v2"), "user replacement registered")
-	_check(str(reg.docs.get("hello_v2", {}).get("source", "")) == "user", "replacement sourced user")
-	_check(reg.faults.is_empty(), "override leans on the bundled handler tree cleanly (%s)" % str(reg.faults))
+	_check(not reg.docs.has("widget_v1"), "bundled widget yielded to the same-named user file")
+	_check(reg.docs.has("widget_v2"), "user replacement registered")
+	_check(str(reg.docs.get("widget_v2", {}).get("source", "")) == "user", "replacement sourced user")
+	_check(reg.faults.is_empty(), "override resolves its handler cleanly (%s)" % str(reg.faults))
 
 func _test_duplicate_ids() -> void:
 	var dir := SANDBOX.path_join("dupes")

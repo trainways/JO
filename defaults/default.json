@@ -14,6 +14,8 @@
         "active_skill": "xmas",
         "agent_max_steps": 24.0,
         "agent_step_extension": 12.0,
+        "backdrop_animation": "auto",
+        "backdrops": true,
         "bootstrap_context_mode": "minimal",
         "bubble_backgrounds": false,
         "context_depth": 16.0,
@@ -32,6 +34,7 @@
         "enable_web_search": true,
         "folders": {
             "audio": "./Music",
+            "backdrops": "./Pictures",
             "history": "./history",
             "image": "./Pictures"
         },

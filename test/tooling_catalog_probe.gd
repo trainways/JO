@@ -175,7 +175,7 @@ func _test_assembly_matrix() -> void:
 		if str(c.get("id", "")) == "trains":
 			trains_count += 1
 	_check(trains_count == 1, "duplicate-id guard keeps the first claim only")
-	# Tool payload carries what the handler contract needs (hello_run reads greetings).
+	# Tool payload carries what the handler contract needs (the handler reads greetings).
 	var tool_cap: Dictionary = {}
 	for c in admin_on:
 		if str(c.get("kind", "")) == "tool":

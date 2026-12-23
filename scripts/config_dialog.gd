@@ -314,6 +314,50 @@ func _make_settings_section() -> Array:
 	_style_option_button(palette_kind)
 	Organisms.form_row(grid, _make_field_label(_tr("config.palette")), palette_kind)
 
+	# Backdrops — a soft animated image behind the app (appearance).
+	Organisms.form_row(grid, _make_field_label(_tr("config.backdrops")), _make_checkbox_cell(
+		"Backdrops",
+		bool(config_manager.get_setting("backdrops", true)),
+		_tr("config.backdrops_hint")
+	))
+	var bd_ref := "./Pictures"
+	var bd_folders: Variant = config_manager.get_setting("folders", {})
+	if bd_folders is Dictionary:
+		bd_ref = String((bd_folders as Dictionary).get("backdrops", "./Pictures"))
+	var bd_row := HBoxContainer.new()
+	bd_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bd_row.add_theme_constant_override("separation", 6)
+	var bd_edit := LineEdit.new()
+	bd_edit.name = "BackdropsFolder"
+	bd_edit.text = bd_ref
+	bd_edit.placeholder_text = _tr("config.backdrops_folder_hint")
+	bd_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_line_edit(bd_edit)
+	bd_row.add_child(bd_edit)
+	var bd_browse := Button.new()
+	bd_browse.text = _tr("config.browse")
+	bd_browse.pressed.connect(func() -> void:
+		_browse_folder(bd_edit, _tr("config.backdrops_folder"))
+	)
+	bd_row.add_child(bd_browse)
+	Organisms.form_row(grid, _make_field_label(_tr("config.backdrops_folder")), bd_row)
+	var bd_anim := OptionButton.new()
+	bd_anim.name = "BackdropAnimation"
+	var anim_options: Array = [
+		["auto", "config.anim_auto"],
+		["ken_burns", "config.anim_ken_burns"],
+		["drift", "config.anim_drift"],
+		["still", "config.anim_still"]
+	]
+	var cur_anim := String(config_manager.get_setting("backdrop_animation", "auto"))
+	for anim_option in anim_options:
+		bd_anim.add_item(_tr(String(anim_option[1])))
+		bd_anim.set_item_metadata(bd_anim.item_count - 1, String(anim_option[0]))
+		if String(anim_option[0]) == cur_anim:
+			bd_anim.select(bd_anim.item_count - 1)
+	_style_option_button(bd_anim)
+	Organisms.form_row(grid, _make_field_label(_tr("config.backdrop_animation")), bd_anim)
+
 	# Manual update check: the automatic check stays quiet on failure, so give
 	# the operator a way to ask explicitly and see the answer right here.
 	var update_box := HBoxContainer.new()
@@ -875,6 +919,19 @@ func _browse_file(target_edit: LineEdit, filter: String, title: String) -> void:
 	dlg.clear_filters()
 	dlg.add_filter(filter)
 	dlg.file_selected.connect(func(path: String) -> void:
+		target_edit.text = path
+		dlg.queue_free()
+	)
+	dlg.canceled.connect(dlg.queue_free)
+	add_child(dlg)
+	dlg.popup_centered(Vector2i(760, 480))
+
+func _browse_folder(target_edit: LineEdit, title: String) -> void:
+	var dlg := FileDialog.new()
+	dlg.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dlg.access = FileDialog.ACCESS_FILESYSTEM
+	dlg.title = title
+	dlg.dir_selected.connect(func(path: String) -> void:
 		target_edit.text = path
 		dlg.queue_free()
 	)
@@ -1648,6 +1705,21 @@ func _on_save_pressed() -> void:
 		var splash_mute_cb := _checkbox("SplashMute")
 		if splash_mute_cb != null:
 			config_manager.set_setting("splash_mute", splash_mute_cb.button_pressed)
+		# Backdrops: toggle, folder, animation.
+		var backdrops_cb := _checkbox("Backdrops")
+		if backdrops_cb != null:
+			config_manager.set_setting("backdrops", backdrops_cb.button_pressed)
+		var bd_folder_node := _find_setting("BackdropsFolder")
+		if bd_folder_node is LineEdit:
+			var bd_folders: Variant = config_manager.get_setting("folders", {})
+			var fdict: Dictionary = {}
+			if bd_folders is Dictionary:
+				fdict = (bd_folders as Dictionary).duplicate()
+			fdict["backdrops"] = String((bd_folder_node as LineEdit).text.strip_edges())
+			config_manager.set_setting("folders", fdict)
+		var bd_anim_node := _find_setting("BackdropAnimation") as OptionButton
+		if bd_anim_node != null and bd_anim_node.selected >= 0:
+			config_manager.set_setting("backdrop_animation", String(bd_anim_node.get_item_metadata(bd_anim_node.selected)))
 		# Voice: device, wake word, detection thresholds, barge-in, speak, STT door.
 		var voice_dev := _find_setting("VoiceMicDevice") as OptionButton
 		if voice_dev != null and voice_dev.selected >= 0 and not voice_dev.disabled:

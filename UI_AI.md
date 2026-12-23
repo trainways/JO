@@ -517,14 +517,13 @@ same contract plus two fields. Decisions confirmed with the operator below.
 ### 19.1 Document contract
 - **Shared:** `id`, `title`, `description`, `inputSchema`. **Tool-only extras:** `outputSchema`
   and `handler`.
-- `inputSchema` is the question/control list already proven in `defaults/tools/hello.md`
-  (`key`, `control: text|number|long_text|choice|toggle`, `title`, `description`, `required`,
+- `inputSchema` is the question/control list (`key`, `control: text|number|long_text|choice|toggle`, `title`, `description`, `required`,
   `minLength`/`maxLength`, `minimum`/`maximum`, `options`, `default`) — it drives both the
   onboarding wizard and the tooling-mode form renderer. One control language, everywhere.
 - `outputSchema` describes what the handler returns; results are validated and rendered
   against it.
 - `handler` addresses a function as a colon-free relative reference, e.g.
-  `tool_handlers/hello_run.gd#on_call`, resolved against the tools root and loaded via
+  `tool_handlers/<name>_run.gd#on_call`, resolved against the tools root and loaded via
   GDScript `load()` (no `res://` — parser law forbids colons in scalars). No central
   registry; each tool carries its own handler pointer.
 - **Validation fails fast (L8/R11):** any missing required field, malformed schema, or

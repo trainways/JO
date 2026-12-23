@@ -22,7 +22,7 @@ to the model the same way, and routed by the same router.** Three kinds ride one
   the riders.
 - **Fail loud, never silent** (L8). Every rejection has a name. Nothing half-loads.
 - **One control language.** The `inputSchema` question/control vocabulary proven by
-  `defaults/tools/hello.md` and `scripts/onboarding_wizard.gd` drives every form JO shows.
+  `scripts/onboarding_wizard.gd` and the config-first setup skills drives every form JO shows.
 - **Tools are trusted code.** A `handler` is arbitrary GDScript loaded at runtime
   (`load()`). `--admin` is a UX gate for a child's companion, **not a security sandbox**.
   Tools ship from places the operator controls (bundled `defaults/`, the `.jo` home).
@@ -220,7 +220,7 @@ never persisted to settings — a child's app must not wake up in operator mode 
 | Tools (`audience: operator`) | ✗ hidden | ✓ |
 | Affordances of the active skill | ✓ | ✓ |
 | Tooling mode in the canvas | unreachable | reachable |
-| Onboarding (`--hello` / first run) | unchanged — `onboarding.gd` gate owns it | unchanged |
+| Onboarding (`--hello` / first run) | config-first — `ai_interface.gd` launch gate owns it (setup wizard → introductions) | unchanged |
 
 **Admin indicator (D1, taste):** while `--admin` is active the top bar grows a discreet
 muted chip (`· admin`) beside the context badge — honest state, never flashy, invisible in
@@ -487,12 +487,18 @@ Nothing is nice-to-have (L11): each phase lands tested, i18n-clean, harness-veri
 - [ ] Harness shots: affordance choice → focused viewer + action
 - **Accept:** all three media kinds exercised end-to-end from a model-chosen affordance; chat stays clean (L3).
 
-### Phase 6 — hello.md migration & convergence
+### Phase 6 — hello.md migration & convergence (superseded)
 - [x] `defaults/tools/hello.md`: `id`, `handler`, `outputSchema` added — **pulled forward into phase 2** so the bundled tree scans fault-free immediately (additive-only; wizard ignores unknown keys, regression-gated)
 - [x] `defaults/tools/tool_handlers/hello_run.gd` wrapping the existing merge/save steps via `Onboarding.save_results` delegation (config re-read, dotted-key merge, `default.json` + `jo.json` writes, greetings base — all inside the proven core)
-- [ ] Converge `onboarding_wizard.gd` onto `tooling_form.gd` **and** retire `onboarding.gd`'s duplicated validators (`normalize_fields`, `validate_field`) in favour of delegating to `tooling_schema` — single owner of the control language (**only if it lands clean**; otherwise migrate hello's data contract and leave the wizard intact — risk-managed: bootstrap gating in `main_script.gd` is sacred)
-- [ ] Retire duplicated glue only where provably dead
-- **Accept:** `--hello` and first-run onboarding behave identically (regression shot); hello now validates through the registry like any tool.
+- **Superseded:** the hello tool (`defaults/tools/hello.md` + `tool_handlers/hello_run.gd`) and the
+  startup tool queue were **removed** rather than migrated — onboarding is now config-first (a
+  `mode: setup` skill drives the wizard through `ai_interface.gd`'s launch gate), so the
+  bundled-tool proof-of-concept is no longer needed. `--hello` re-runs the setup wizard on an
+  established home.
+- [ ] Converge `onboarding_wizard.gd` onto `tooling_form.gd` and delegate `validate_field`
+  to `tooling_schema` — single owner of the control language (**only if it lands clean**)
+- **Accept:** the config-first onboarding (setup wizard → chat-only introductions) is the single
+  first-run flow; the tooling registry ships empty until a real tool lands.
 
 ### Phase 7 — Land it
 - [ ] Locale keys added; grep-vs-json audit clean

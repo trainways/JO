@@ -5,11 +5,11 @@ extends RefCounted
 ## violations carry structured rules so riders can phrase them their own way
 ## (wizard warnings, error envelopes, panel labels).
 ##
-## The control language is the one proven by defaults/tools/hello.md and
-## scripts/onboarding_wizard.gd: one question vocabulary everywhere. Phase 6
-## converges onboarding.gd's internal validators onto this module so the
-## vocabulary has a single owner (onboarding depends on tooling, never the
-## reverse).
+## The control language is the one proven by the config-first onboarding
+## wizard and the tooling-mode form renderer: one question vocabulary
+## everywhere. Phase 6 converges onboarding.gd's internal validators onto
+## this module so the vocabulary has a single owner (onboarding depends on
+## tooling, never the reverse).
 
 const CONTROLS := ["text", "number", "long_text", "choice", "toggle"]
 const TEXT_CONTROLS := ["text", "long_text"]

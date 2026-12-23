@@ -88,8 +88,9 @@ func _scan_dir(dir_path: String, source_label: String, known: Dictionary, bundle
 		return 0
 	var dir := DirAccess.open(dir_path)
 	if dir == null:
-		# Absent user dir is normal; a present-but-unopenable tree is loud.
-		if source_label != "user" or DirAccess.dir_exists_absolute(dir_path):
+		# An absent tools directory is normal until tools ship (bundled or
+		# user); only a present-but-unopenable tree is loud.
+		if DirAccess.dir_exists_absolute(dir_path):
 			faults.append({"code": "unreadable_file", "detail": "tools directory could not be opened", "file": dir_path})
 		return 0
 	var names: Array = []

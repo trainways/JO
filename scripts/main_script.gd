@@ -5,16 +5,11 @@ extends Node
 # in ai_interface.gd's _ready().
 
 const AppPaths := preload("res://scripts/app_paths.gd")
-const AdminTools := preload("res://scripts/admin_tools.gd")
-const Onboarding := preload("res://scripts/onboarding.gd")
-const OnboardingWizard := preload("res://scripts/onboarding_wizard.gd")
 const ToolingCatalog := preload("res://scripts/tooling/tooling_catalog.gd")
-
-var _tool_queue: Array = []
 
 func _ready() -> void:
 	# Choose the home (--home / --name) before anything reads a path; a home
-	# that does not exist yet is onboarded by the first-run trigger below.
+	# that does not exist yet is created by the UI's data bootstrap.
 	_apply_home_args()
 	# Session mode flags (--admin): runtime-only state, never persisted
 	# (TOOLING.md §5). Latched before anything else can consume it.
@@ -25,22 +20,11 @@ func _ready() -> void:
 	# Window setup (title, launch size, centring, grow-to-fullscreen) is owned
 	# by the UI (ai_interface.gd _apply_launch_window) — not here.
 	#
-	# Admin-tool door — every defaults/tools/<name>.md runs as --<name>
-	# (optional hint: --<name> X / --<name>=X). Requests are collected BEFORE
-	# anything can create the .jo home (the UI's member initialisers call
-	# AppPaths.data_root(), which would defeat the first-run trigger) and run
-	# as sequential modals. hello doubles as the gate: no .jo home yet => it
-	# joins the queue whether asked or not. Cancelling a tool skips the rest.
-	var reqs := AdminTools.startup_requests()
-	if reqs.has("hello") or Onboarding.jo_home_missing():
-		_tool_queue.append({"id": "hello", "arg": String(reqs.get("hello", ""))})
-		reqs.erase("hello")
-	for id in reqs.keys():
-		_tool_queue.append({"id": String(id), "arg": String(reqs[id])})
-	if _tool_queue.is_empty():
-		_load_ui()
-	else:
-		_run_next_tool()
+	# First-run onboarding is config-first and owned by the UI's launch gate
+	# (ai_interface.gd): a home that has not finished setup takes the setup
+	# wizard, then chat-only introductions — one flow, no startup tool queue.
+	# --hello re-runs the setup wizard through the same gate.
+	_load_ui()
 
 ## Point AppPaths at a --home / --name chosen home before anything reads a path.
 func _apply_home_args() -> void:
@@ -50,21 +34,6 @@ func _apply_home_args() -> void:
 	var h := AppPaths.home_from_args(args)
 	if not h.is_empty():
 		AppPaths.set_explicit_home(h)
-
-func _run_next_tool() -> void:
-	if _tool_queue.is_empty():
-		_load_ui()
-		return
-	var step: Dictionary = _tool_queue.pop_front()
-	var wizard := OnboardingWizard.new()
-	wizard.setup(String(step.get("id", "hello")), String(step.get("arg", "")))
-	wizard.completed.connect(_run_next_tool)
-	wizard.cancelled.connect(_skip_remaining_tools)
-	add_child(wizard)
-
-func _skip_remaining_tools() -> void:
-	_tool_queue.clear()
-	_load_ui()
 
 func _load_ui() -> void:
 	var scene := load("res://scenes/ai_interface.tscn")

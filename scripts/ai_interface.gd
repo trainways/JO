@@ -403,10 +403,6 @@ func _focus_composer() -> void:
 
 # Clicking the title reveals (or hides) the description line — the first
 # row of the advanced toolbar. It stays until clicked again.
-func _toggle_description_row() -> void:
-	if description_row != null:
-		description_row.visible = not description_row.visible
-
 func _configure_dock_layout() -> void:
 	# Keep the dock UI inside its panel bounds / Mantener la UI dentro del dock
 	clip_contents = true
@@ -749,14 +745,6 @@ func _make_options_button(get_text: Callable, panel: Control = null, log_id: Str
 		menu.popup()
 	)
 	return button
-
-func _assistant_name_prefix_bbcode() -> String:
-	if not _show_message_names():
-		return ""
-	var name_text := _assistant_role_text()
-	if name_text.is_empty():
-		return ""
-	return "[b][color=#%s]%s[/color][/b]  " % [COLOR_ASSISTANT_ACCENT.to_html(false), name_text]
 
 func _make_assistant_left_col(copy_getter: Callable, panel: Control, meta_getter: Callable) -> VBoxContainer:
 	# The ⋮ menu hugs the left edge, vertically aligned with the text (the
@@ -1750,26 +1738,6 @@ func _update_jump_button() -> void:
 
 func _on_jump_to_bottom_pressed() -> void:
 	_scroll_to_bottom(true)
-
-func _apply_message_spacing() -> void:
-	var line_sep := _line_separation_px()
-	var para_sep := _paragraph_separation_px()
-	for row in messages_container.get_children():
-		if not (row is Control):
-			continue
-		for panel in _all_descendants(row):
-			if panel is RichTextLabel:
-				panel.add_theme_constant_override("line_separation", line_sep)
-				panel.add_theme_constant_override("paragraph_separation", para_sep)
-			elif panel is Label and panel.autowrap_mode != TextServer.AUTOWRAP_OFF:
-				panel.add_theme_constant_override("line_spacing", line_sep)
-
-func _all_descendants(node: Node) -> Array:
-	var out: Array = []
-	for child in node.get_children():
-		out.append(child)
-		out.append_array(_all_descendants(child))
-	return out
 
 # --- role / identity helpers -------------------------------------------------
 

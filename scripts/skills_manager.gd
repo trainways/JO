@@ -103,20 +103,6 @@ func _load_skills_from_dir(dir_path: String) -> void:
 		entry = dir.get_next()
 	dir.list_dir_end()
 
-func _list_skill_ids_in_dir(dir_path: String) -> Array:
-	var ids: Array = []
-	var dir := DirAccess.open(dir_path)
-	if dir == null:
-		return ids
-	dir.list_dir_begin()
-	var entry := dir.get_next()
-	while entry != "":
-		if not dir.current_is_dir() and entry.ends_with(".md"):
-			ids.append(entry.get_basename())
-		entry = dir.get_next()
-	dir.list_dir_end()
-	return ids
-
 func _ensure_skills_dir(skills_path: String) -> void:
 	if DirAccess.dir_exists_absolute(skills_path):
 		return

@@ -924,33 +924,28 @@ func _make_messages_tab() -> Control:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	panel.add_child(grid)
-	grid.add_child(_make_field_label(_tr("config.user_alignment")))
 	var alignment := OptionButton.new()
 	alignment.name = "MessageAlignment"
 	alignment.add_item(_tr("config.align_left"), 0)
 	alignment.add_item(_tr("config.align_right"), 1)
 	alignment.selected = 1 if String(config_manager.get_setting("message_alignment", "left")) == "right" else 0
 	_style_option_button(alignment)
-	grid.add_child(alignment)
-	grid.add_child(_make_field_label(_tr("config.show_names")))
-	grid.add_child(_make_checkbox_cell(
+	Organisms.form_row(grid, _make_field_label(_tr("config.user_alignment")), alignment, {"min_height": 28.0})
+	Organisms.form_row(grid, _make_field_label(_tr("config.show_names")), _make_checkbox_cell(
 		"ShowMessageNames",
 		bool(config_manager.get_setting("show_message_names", false)),
 		_tr("config.show_names_hint")
 	))
-	grid.add_child(_make_field_label(_tr("config.bubble_backgrounds")))
-	grid.add_child(_make_checkbox_cell(
+	Organisms.form_row(grid, _make_field_label(_tr("config.bubble_backgrounds")), _make_checkbox_cell(
 		"BubbleBackgrounds",
 		bool(config_manager.get_setting("bubble_backgrounds", false)),
 		_tr("config.bubble_backgrounds_hint")
 	))
-	grid.add_child(_make_field_label(_tr("config.bubble_light_assistant")))
-	grid.add_child(_make_checkbox_cell(
+	Organisms.form_row(grid, _make_field_label(_tr("config.bubble_light_assistant")), _make_checkbox_cell(
 		"BubbleLightAssistant",
 		bool(config_manager.get_setting("bubble_light_assistant", true)),
 		_tr("config.bubble_light_assistant_hint")
 	))
-	grid.add_child(_make_field_label(_tr("config.message_history_page")))
 	var page_size := SpinBox.new()
 	page_size.name = "MessageHistoryPage"
 	page_size.min_value = 4
@@ -959,22 +954,20 @@ func _make_messages_tab() -> Control:
 	page_size.value = float(config_manager.get_setting("message_history_page", 10))
 	page_size.custom_minimum_size = Vector2(120, 28)
 	_style_spin_box(page_size)
-	grid.add_child(page_size)
+	Organisms.form_row(grid, _make_field_label(_tr("config.message_history_page")), page_size, {"min_height": 28.0})
 	# Message text line/paragraph spacing (selections).
-	grid.add_child(_make_field_label(_tr("config.line_spacing")))
 	var line_spacing := _make_preset_option(
 		"MessageLineSpacing",
 		["tight", "normal", "relaxed", "airy"],
 		String(config_manager.get_setting("message_line_spacing", "normal"))
 	)
-	grid.add_child(line_spacing)
-	grid.add_child(_make_field_label(_tr("config.paragraph_spacing")))
+	Organisms.form_row(grid, _make_field_label(_tr("config.line_spacing")), line_spacing, {"min_height": 28.0})
 	var para_spacing := _make_preset_option(
 		"MessageParagraphSpacing",
 		["tight", "normal", "relaxed", "airy"],
 		String(config_manager.get_setting("message_paragraph_spacing", "normal"))
 	)
-	grid.add_child(para_spacing)
+	Organisms.form_row(grid, _make_field_label(_tr("config.paragraph_spacing")), para_spacing, {"min_height": 28.0})
 	provider_sections["_settings_messages"] = grid
 	return scroll
 

@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: Family + Friends
+mode: chat
 about:
     - role: assistant
       content:

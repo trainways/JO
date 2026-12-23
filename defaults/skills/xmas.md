@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: Merry Christmas ˚🎄✩ ₊˚🦌
+mode: chat
 about:
     - role: assistant
       content:

@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: Lovely Lego
+mode: chat
 about:
     - role: assistant
       content:

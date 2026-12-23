@@ -35,6 +35,19 @@ func get_text(key: String, args: Array = []) -> String:
 		return text
 	return text % args
 
+## An i18n "envelope" — a structured value (label, comment, icon) keyed by one
+## string, used by the setup flow to render each form page. Falls back to the
+## key as the label when the entry is missing or not an object.
+func get_envelope(key: String) -> Dictionary:
+	var value: Variant = _strings.get(key, {})
+	if value is Dictionary:
+		return {
+			"label": String(value.get("label", "")),
+			"comment": String(value.get("comment", "")),
+			"icon": String(value.get("icon", "")),
+		}
+	return {"label": key, "comment": "", "icon": ""}
+
 func _detect_system_locale() -> String:
 	# English-only app.
 	return "en"

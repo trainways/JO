@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: Making Things
+mode: chat
 about:
     - role: assistant
       content:

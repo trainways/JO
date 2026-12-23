@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: Numbers
+mode: chat
 about:
     - role: assistant
       content:

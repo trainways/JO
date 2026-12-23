@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: School
+mode: chat
 about:
     - role: assistant
       content:

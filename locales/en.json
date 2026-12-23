@@ -388,6 +388,16 @@
  "ui.onboarding.out_of_range": "Please choose a number between %s and %s.",
  "ui.onboarding.invalid_choice": "Please choose one of the options.",
  "ui.onboarding.save_failed": "The setup could not be saved (%s) — please try again.",
+ "setup.form.context.operator.name": {
+  "label": "What should I call you?",
+  "comment": "Your name — I will remember it and greet you by it.",
+  "icon": "👋"
+ },
+ "setup.form.chat.introduction": {
+  "label": "Let's chat!",
+  "comment": "A few friendly messages to get us started.",
+  "icon": "💬"
+ },
   "ui.tooling.approve": "Approve",
   "ui.tooling.decline": "Decline",
   "ui.tooling.close": "Close",

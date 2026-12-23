@@ -310,6 +310,172 @@ static func existing_context() -> Dictionary:
 	var ctx: Variant = parsed.get("context", {})
 	return ctx if ctx is Dictionary else {}
 
+## --- setup onboarding (mode: setup skills) -----------------------------------
+
+## Build the setup wizard document from the loaded skills: every skill marked
+## `mode: setup` contributes its `setup:` list, lexically ordered by skill id.
+## Form entries (type: text/number/…) become wizard fields — the answer key is
+## the i18n path minus its `setup.form.` / leading `context.` prefix (so
+## `setup.form.context.operator.name` writes `context.operator.name`), with the
+## label/comment taken from the i18n envelope. A `type: chat` entry is not a
+## field: it marks the introductions phase (maxMessageCount), and the skill's
+## markdown body primes that conversation. Returns the load_doc shape plus
+## introductions metadata; {ok:false} when no setup skill defines a setup list.
+static func load_setup_doc(skills: Dictionary, locale: RefCounted = null) -> Dictionary:
+	var ids: Array = skills.keys()
+	ids.sort()
+	var fields: Array = []
+	var chat_max := 0
+	var prime_body := ""
+	for id in ids:
+		var skill: Variant = skills.get(id, {})
+		if not (skill is Dictionary):
+			continue
+		var front: Variant = skill.get("front", {})
+		if not (front is Dictionary):
+			continue
+		if String(front.get("mode", "")) != "setup":
+			continue
+		if prime_body.is_empty():
+			prime_body = String(skill.get("body", ""))
+		var entries: Variant = front.get("setup", [])
+		if not (entries is Array):
+			continue
+		for entry in entries:
+			if not (entry is Dictionary):
+				continue
+			var e: Dictionary = entry
+			var etype := String(e.get("type", "")).strip_edges().to_lower()
+			if etype == "chat":
+				chat_max = maxi(chat_max, _as_int(e.get("maxMessageCount", 0)))
+				continue
+			var i18n_key := String(e.get("i18n", ""))
+			var key := _setup_answer_key(i18n_key)
+			if key.is_empty():
+				continue
+			var label := i18n_key
+			var comment := ""
+			var icon := ""
+			if locale != null:
+				var env: Dictionary = locale.get_envelope(i18n_key)
+				label = String(env.get("label", i18n_key))
+				comment = String(env.get("comment", ""))
+				icon = String(env.get("icon", ""))
+			var control := etype if etype in ["text", "number", "long_text", "choice", "toggle"] else "text"
+			fields.append({
+				"key": key,
+				"control": control,
+				"title": label,
+				"description": comment,
+				"icon": icon,
+				"required": _as_bool(e.get("required", false)),
+				"min_length": _as_int(e.get("minLength", 0)),
+				"max_length": _as_int(e.get("maxLength", 0)),
+				"minimum": _as_float(e.get("minimum", 0.0)),
+				"maximum": _as_float(e.get("maximum", 0.0)),
+				"has_bounds": e.has("minimum") or e.has("maximum"),
+				"options": _string_array(e.get("options", [])),
+				"default": e.get("default", ""),
+			})
+	if fields.is_empty() and chat_max <= 0:
+		return {"ok": false, "error": "no mode:setup skill defines a setup list", "title": "", "fields": [], "greetings": []}
+	return {
+		"ok": true,
+		"error": "",
+		"title": "Welcome",
+		"fields": fields,
+		"greetings": [],
+		"chat_max_count": chat_max,
+		"prime_body": prime_body,
+	}
+
+## `setup.form.context.operator.name` -> `operator.name` (the context-relative
+## answer path). Strips the `setup.form.` prefix and a leading `context.`.
+static func _setup_answer_key(i18n_key: String) -> String:
+	var k := i18n_key.strip_edges()
+	if not k.begins_with("setup.form."):
+		return ""
+	k = k.substr("setup.form.".length())
+	if k.begins_with("context."):
+		k = k.substr("context.".length())
+	return k
+
+static func _string_array(raw: Variant) -> Array:
+	var out: Array = []
+	if raw is Array:
+		for item in raw:
+			out.append(String(item))
+	return out
+
+## The setup onboarding state stored at context.setup in jo.json. `introductions`
+## defaults to true — a freshly-onboarded home still owes the chat-only phase.
+static func get_setup_state(agent_path: String = "") -> Dictionary:
+	var ctx := _read_agent_context(agent_path)
+	var setup: Variant = ctx.get("setup", {})
+	if not (setup is Dictionary):
+		setup = {}
+	return {
+		"onboarded": bool(setup.get("onboarded", false)),
+		"introductions": bool(setup.get("introductions", true)),
+	}
+
+## Merge setup answers into the agent context at their dotted keys, mark the
+## home onboarded, and persist jo.json (everything else preserved).
+static func save_setup_answers(answers: Dictionary, agent_path: String = "") -> Dictionary:
+	var path := agent_path if not agent_path.is_empty() else AppPaths.working_agent_path()
+	if path.is_empty():
+		return {"ok": false, "error": "no .jo home yet"}
+	var doc := _read_agent_doc(path)
+	var ctx: Variant = doc.get("context", {})
+	if not (ctx is Dictionary):
+		ctx = {}
+	doc["context"] = ctx
+	for key in answers.keys():
+		context_set(ctx, String(key), answers[key])
+	var setup: Variant = ctx.get("setup", {})
+	if not (setup is Dictionary):
+		setup = {}
+	setup["onboarded"] = true
+	ctx["setup"] = setup
+	return _write_agent_doc(doc, path)
+
+## Persist the setup state (context.setup) into jo.json, preserving everything
+## else — used to flip `introductions` off once the chat-only phase is done.
+static func save_setup_state(state: Dictionary, agent_path: String = "") -> Dictionary:
+	var path := agent_path if not agent_path.is_empty() else AppPaths.working_agent_path()
+	if path.is_empty():
+		return {"ok": false, "error": "no .jo home yet"}
+	var doc := _read_agent_doc(path)
+	var ctx: Variant = doc.get("context", {})
+	if not (ctx is Dictionary):
+		ctx = {}
+	doc["context"] = ctx
+	ctx["setup"] = state
+	return _write_agent_doc(doc, path)
+
+static func _read_agent_doc(agent_path: String) -> Dictionary:
+	if agent_path.is_empty() or not FileAccess.file_exists(agent_path):
+		return {}
+	var f := FileAccess.open(agent_path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	f.close()
+	return parsed if parsed is Dictionary else {}
+
+static func _read_agent_context(agent_path: String) -> Dictionary:
+	var doc := _read_agent_doc(agent_path)
+	var ctx: Variant = doc.get("context", {})
+	return ctx if ctx is Dictionary else {}
+
+static func _write_agent_doc(doc: Dictionary, agent_path: String) -> Dictionary:
+	var out := FileAccess.open(agent_path, FileAccess.WRITE)
+	if out == null:
+		return {"ok": false, "error": "cannot write %s" % agent_path}
+	out.store_string(JSON.stringify(doc, "\t"))
+	out.close()
+	return {"ok": true, "error": ""}
+
 ## Pre-fill values per field key: the existing working-agent context wins,
 ## then the schema default; an explicit --hello <name> wins for the AI-name
 ## field (key "name"). Returns {field_key: String}.

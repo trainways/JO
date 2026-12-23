@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: The Olden Days
+mode: chat
 about:
     - role: assistant
       content:

@@ -1,5 +1,6 @@
 ---
 title: Minecraft
+mode: chat
 about:
     - role: assistant
       content:

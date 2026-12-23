@@ -1,6 +1,7 @@
 ---
 model: ai/assistant
 title: Trains and Tracks
+mode: chat
 about:
     - role: assistant
       content:

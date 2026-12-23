@@ -3227,13 +3227,12 @@ func _refresh_viewer() -> void:
 func _has_tab_data(key: String) -> bool:
 	match key:
 		"gallery":
-			# Show the tab whenever the skill has images (frontmatter list or a
-			# skill folder), even before the lazy folder scan has run.
+			# Only when there are loadable images: built tiles, a declared
+			# frontmatter image whose file exists, or real files in the skill's
+			# folder. Declared-but-missing or empty stays hidden.
 			if gallery_list != null and gallery_list.get_child_count() > 0:
 				return true
-			if not _active_skill_front().get("images", []).is_empty():
-				return true
-			return _skill_image_folder_exists()
+			return _skill_has_real_images()
 		"models":
 			# Skill-conditional: only when this skill actually has models (a
 			# registered tile or its frontmatter list) — never from the global
@@ -4366,6 +4365,11 @@ func _apply_skill_media() -> void:
 				continue
 			var kind := "image" if key == "images" else ("audio" if key == "audio" else "model")
 			uri = _resolve_media_uri(uri, "model" if key == "models" else "")
+			# Declared images that aren't on disk (the repo ships no media) must
+			# not become artifacts — they build empty gallery tiles, spam load
+			# errors, and light up an empty Gallery tab.
+			if kind == "image" and not FileAccess.file_exists(uri):
+				continue
 			_register_artifact(kind, uri, title, 1)
 	# The gallery folder scan is lazy — it runs when the Gallery tab is opened
 	# (_select_tab), not at startup, so the first tab (about) never waits on it.
@@ -4402,14 +4406,29 @@ func _active_skill_id() -> String:
 		return ""
 	return String(skills_manager.active_skill_id)
 
-func _skill_image_folder_exists() -> bool:
+## True when the active skill has at least one loadable image: a declared
+## frontmatter image whose file exists, or any image file in the skill's own
+## folder (<image>/<skill_id>). Replaces the old folder-existence check, which
+## lit up the Gallery tab for declared-but-missing files and empty folders.
+func _skill_has_real_images() -> bool:
+	var images: Variant = _active_skill_front().get("images", [])
+	if images is Array:
+		for item in images:
+			var uri := ""
+			if item is Dictionary:
+				uri = String(item.get("uri", item.get("path", "")))
+			elif item is String:
+				uri = String(item)
+			if uri.is_empty():
+				continue
+			if FileAccess.file_exists(_resolve_media_uri(uri, "")):
+				return true
 	var base := String(_media_folders.get("image", ""))
-	if base.is_empty():
-		return false
 	var skill_id := _active_skill_id()
-	if skill_id.is_empty():
-		return false
-	return DirAccess.dir_exists_absolute(base.path_join(skill_id))
+	if not base.is_empty() and not skill_id.is_empty():
+		if not _list_media_files(base.path_join(skill_id)).is_empty():
+			return true
+	return false
 
 func _list_media_files(base: String, exts: Array = []) -> Array:
 	if exts.is_empty():
@@ -4665,9 +4684,14 @@ func _summary_instruction() -> String:
 	if config_manager == null:
 		return ""
 	var prompts: Variant = config_manager.config.get("prompts", {})
+	var instruction := ""
 	if prompts is Dictionary:
-		return String(prompts.get("summary", ""))
-	return ""
+		instruction = String(prompts.get("summary", ""))
+	if instruction.is_empty():
+		return ""
+	# English-only app: force English so a multilingual model never titles or
+	# summarises a conversation in another language.
+	return instruction + " Reply in English."
 
 func _context_has_summary() -> bool:
 	var ctx: Variant = _context_doc.get("context", {})

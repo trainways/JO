@@ -102,8 +102,6 @@ static func _is_filler_line(line: String) -> bool:
 	if lower.is_empty() or lower.length() > 90:
 		return false
 	var markers: PackedStringArray = [
-		"listo", "pruevalo", "aviso", "esperando",
-		"script actualizado", "tarea completada", "problemas resueltos",
 		"ready", "try it", "waiting for", "task complete",
 	]
 	for marker in markers:
@@ -189,12 +187,11 @@ static func response_is_narration_only(content: String, parsed: Dictionary) -> b
 	if visible.is_empty():
 		return true
 	# Short "I will…" plans with no real content are narration.
-	# But long explanations that happen to contain "voy a" are NOT narration.
+	# But long explanations that happen to contain a plan phrase are not.
 	if visible.length() > 300:
 		return false
 	var markers: PackedStringArray = [
-		"voy a ", "let me ", "i will ", "i'll ", "empezar", "explorar", "explore",
-		"primero", "first i", "esta vez", "this time", "correctamente",
+		"let me ", "i will ", "i'll ", "explore", "first i", "this time",
 	]
 	for marker in markers:
 		if visible.contains(marker):
@@ -216,36 +213,16 @@ static func response_is_substantial(text: String) -> bool:
 static func looks_like_task_complete(text: String) -> bool:
 	var lower: String = text.to_lower()
 	var markers: PackedStringArray = [
-		"resumen final",
 		"final summary",
 		"task is complete",
 		"task complete",
-		"tarea completada",
-		"tarea complete",
-		"problemas resueltos",
-		"problema resuelto",
-		"listo para probar",
-		"esperando tu prueba",
-		"esperando feedback",
-		"sin errores de script",
-		"sin errores de compilación",
-		"compila sin errores",
-		"¿necesitas ayuda",
 		"need any additional",
 		"need further help",
 		"need additional help",
 		"anything else",
-		"algo más",
-		"en resumen",
-		"puedo ayudarte a",
 		"i can help you",
-		"dime qué necesitas",
 		"let me know",
-		"indica qué tarea",
-		"indícame qué",
-		"esperando la tarea",
 		"waiting for",
-		"¿qué quieres que haga",
 	]
 	for marker in markers:
 		if lower.contains(marker):
@@ -274,10 +251,9 @@ static func tool_source_text(parsed: Dictionary, content: String, raw_text: Stri
 static func response_asks_user_instead_of_acting(text: String) -> bool:
 	var lower: String = text.to_lower()
 	var ask_markers: PackedStringArray = [
-		"¿cuál es", "cual es el nombre", "dime el nombre", "tell me the",
-		"what is the name", "what action", "input map", "project settings",
-		"project → project settings", "can you tell me", "could you tell me",
-		"¿cuál action", "¿cual action", "revisa en:", "check in:",
+		"tell me the", "what is the name", "what action", "input map",
+		"project settings", "project → project settings", "can you tell me",
+		"could you tell me", "check in:",
 	]
 	for marker in ask_markers:
 		if lower.contains(marker):
@@ -287,9 +263,8 @@ static func response_asks_user_instead_of_acting(text: String) -> bool:
 static func summary_claims_scene_edits(text: String) -> bool:
 	var lower: String = text.to_lower()
 	var markers: PackedStringArray = [
-		"añadí", "agregué", "bajé", "creé", "modifiqu", "cambié", "actualicé",
-		"cilindro", "player/body", "cambios en la escena", "res://scenes/",
 		"added", "lowered", "created", "updated the scene", "changes in",
+		"player/body", "res://scenes/",
 	]
 	for marker in markers:
 		if lower.contains(marker):
@@ -301,9 +276,6 @@ static func summary_claims_scene_edits(text: String) -> bool:
 static func user_wants_code_only(prompt: String) -> bool:
 	var lower: String = prompt.to_lower()
 	var markers: PackedStringArray = [
-		"dame el codigo", "dame el código", "solo el codigo", "solo el código",
-		"no te pedi crear", "no me pidas crear", "no crear el script", "no lo crees",
-		"yo lo hago", "para yo hacerlo", "yo lo pego", "yo lo aplico",
 		"give me the code", "just the code", "don't create", "do not create",
 		"don't write the file", "do not write the file", "i'll paste", "i will paste",
 	]

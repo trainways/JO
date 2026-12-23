@@ -306,8 +306,8 @@ static func _make_doc_entry(
 static func prompt_needs_docs(lower: String) -> bool:
 	var keys: PackedStringArray = [
 		"document", "doc", "api", "classdb", "extends", "signal", "property",
-		"método", "metodo", "clase", "como funciona", "how does", "how to",
-		"godot", "referencia", "reference", "help topic", "readme",
+		"how does", "how to",
+		"godot", "reference", "help topic", "readme",
 	]
 	for key in keys:
 		if lower.contains(key):

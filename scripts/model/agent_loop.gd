@@ -593,13 +593,12 @@ func max_steps_pause_question() -> String:
 static func looks_like_continue_reply(text: String) -> bool:
 	var lower: String = text.to_lower().strip_edges()
 	var markers: PackedStringArray = [
-		"continuar", "continue", "adelante", "go ahead", "sí adelante", "si adelante",
-		"yes continue", "keep going", "sigue", "proceed",
+		"continue", "go ahead", "yes continue", "keep going", "proceed",
 	]
 	for marker in markers:
 		if lower == marker or lower.begins_with(marker + " ") or lower.ends_with(" " + marker):
 			return true
-	return lower in ["sí", "si", "yes", "ok", "vale"]
+	return lower in ["yes", "ok"]
 
 func pause_agent_for_user(question: String, partial_success: bool) -> void:
 	if question.strip_edges().is_empty():

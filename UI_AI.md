@@ -306,7 +306,7 @@ deliberate drop: the one-line `_content_has_degenerate_repetition` wrapper (call
 ## 14. Supplement — decisions missed in the first pass
 
 **Agent loop interaction**
-- The agent can **pause for user input** (`agent_paused_for_user`): shows the question, sets the composer placeholder, waits. A continue-style reply (`_looks_like_continue`: continuar/continue/adelante/go ahead/sí/yes/ok…) resumes with a step-budget extension (`agent_step_extension`, default +12).
+- The agent can **pause for user input** (`agent_paused_for_user`): shows the question, sets the composer placeholder, waits. A continue-style reply (`_looks_like_continue`: continuar-free continue markers (continue/go ahead/yes/ok)…) resumes with a step-budget extension (`agent_step_extension`, default +12).
 - **Max-steps limit** pauses with a question ("reached the N-step limit — reply «continue»…") rather than hard-stopping.
 - Stall detection: repeated-response signature, degenerate-repetition detection, failed-batch tracking (stop after 2 all-failed batches), empty-tool-tag streaks.
 

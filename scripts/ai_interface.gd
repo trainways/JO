@@ -653,40 +653,19 @@ func _apply_locale() -> void:
 	_update_delete_confirm_dialog_locale()
 	_update_capability_toggles()
 
-func _make_bubble_style(bg: Color, accent: Color) -> StyleBoxFlat:
-	return _styles.make_bubble_style(bg, accent)
-
 # --- style wrappers (logic lives in bubble_styles.gd) -----------------------
-
-func _show_bubble_backgrounds() -> bool:
-	return _styles.show_bubble_backgrounds()
 
 func _bubble_style(bg: Color, accent: Color) -> StyleBox:
 	return _styles.bubble_style(bg, accent)
 
-func _bubble_light_assistant() -> bool:
-	return _styles.bubble_light_assistant()
-
 func _assistant_bubble_bg() -> Color:
 	return _styles.assistant_bubble_bg()
-
-func _user_bubble_bg(alpha: float = 0.65) -> Color:
-	return _styles.user_bubble_bg(alpha)
-
-func _user_bubble_style() -> StyleBoxFlat:
-	return _styles.user_bubble_style()
 
 func _user_panel_style() -> StyleBox:
 	# User bubbles carry the dark background by default; assistant stays black.
 	if _styles != null and _styles.user_backgrounds():
 		return _styles.user_bubble_style()
 	return StyleBoxEmpty.new()
-
-func _make_status_style() -> StyleBoxFlat:
-	return _styles.make_status_style()
-
-func _style_status_progress_bar(bar: ProgressBar) -> void:
-	_styles.style_status_progress_bar(bar)
 
 func _style_role_label(label: Label, accent: Color, role_text: String) -> void:
 	_styles.style_role_label(label, accent, role_text)
@@ -708,9 +687,6 @@ func _style_toolbar_button(button: Button, primary: bool) -> void:
 
 func _style_toolbar_option(option: OptionButton) -> void:
 	_styles.style_toolbar_option(option)
-
-func _style_option_popup(popup: PopupMenu) -> void:
-	_styles.style_option_popup(popup)
 
 func _style_header_icon_button(button: Button) -> void:
 	_styles.style_header_icon_button(button)

@@ -2894,10 +2894,6 @@ func _should_bulk_unarchive_selected() -> bool:
 			return false
 	return true
 
-func _on_history_row_selected(_session_id: String, _selected: bool) -> void:
-	_update_history_selection_ui()
-	_refresh_history_row_styles()
-
 func _on_history_select_all_toggled(selected: bool) -> void:
 	if _history_ignore_select_all:
 		return
@@ -3012,11 +3008,6 @@ func _on_configuration_saved() -> void:
 	_apply_locale()
 	_update_history_popup_styles()
 	_set_status(_tr("ui.status_config_saved"))
-
-func _on_vision_toggled(_enabled: bool) -> void:
-	# The vision toggle UI is gone; vision follows the enable_vision setting and
-	# the selected model's capabilities. Nothing to persist from a button now.
-	pass
 
 func _get_selected_capabilities() -> Dictionary:
 	var entry: Dictionary = _get_selected_model_entry()
@@ -4230,9 +4221,6 @@ func _parse_playlist(uri: String) -> Array:
 func _jukebox_load(uri: String) -> void:
 	_jukebox_build(_parse_playlist(uri))
 
-func _jukebox_load_tracks(tracks: Array) -> void:
-	_jukebox_build(tracks)
-
 func _jukebox_build(tracks: Array) -> void:
 	if jukebox_host == null:
 		return
@@ -4947,9 +4935,6 @@ func _bootstrap_skill_change() -> void:
 func _persist_context_field(_field: String, _value: String) -> void:
 	pass
 
-func _apply_context_document(_doc: Dictionary) -> void:
-	pass
-
 func _load_working_agent() -> void:
 	var path := _working_agent_path
 	if not FileAccess.file_exists(path):
@@ -5488,27 +5473,6 @@ func _update_send_pulse() -> void:
 		_send_avatar.set_mood("idle")
 	else:
 		_send_avatar.set_mood("ready")
-
-func _start_send_busy() -> void:
-	_update_send_pulse()
-	if _send_timeout_timer == null:
-		_send_timeout_timer = Timer.new()
-		_send_timeout_timer.one_shot = true
-		_send_timeout_timer.timeout.connect(_on_send_timeout)
-		add_child(_send_timeout_timer)
-	_send_timeout_timer.wait_time = float(config_manager.get_setting("request_timeout", 5.0))
-	_send_timeout_timer.start()
-
-func _stop_send_busy() -> void:
-	if _send_timeout_timer:
-		_send_timeout_timer.stop()
-	_update_send_pulse()
-
-func _on_send_timeout() -> void:
-	if _request_busy:
-		_set_status(_tr("ui.status_timed_out"))
-
-var _send_timeout_timer: Timer = null
 
 func _active_messages_count() -> int:
 	# Source of truth for "is there a conversation": the restored history.

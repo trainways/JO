@@ -366,7 +366,6 @@
  "config.configure": "Configure",
  "config.providers_hint": "The active provider sits on top; enable others to configure them.",
  "ui.jukebox_no_tracks": "No tracks",
- "ui.status_timed_out": "Request timed out",
  "config.bubble_light_assistant": "Lighter assistant bubbles",
  "config.bubble_light_assistant_hint": "Assistant gets the lighter bubble, user the darker one",
  "config.message_history_page": "Contexts per page",

@@ -358,6 +358,23 @@ func _make_settings_section() -> Array:
 	_style_option_button(bd_anim)
 	Organisms.form_row(grid, _make_field_label(_tr("config.backdrop_animation")), bd_anim)
 
+	# Keyboard: which keyboard JO types with — the device's, or JO's own
+	# kid-friendly on-screen one (chosen here; see on_screen_keyboard.gd).
+	var keyboard_kind := OptionButton.new()
+	keyboard_kind.name = "Keyboard"
+	var keyboard_options: Array = [
+		["device", "config.kb_device"],
+		["onscreen", "config.kb_onscreen"]
+	]
+	var cur_keyboard := String(config_manager.get_setting("keyboard", "device"))
+	for keyboard_option in keyboard_options:
+		keyboard_kind.add_item(_tr(String(keyboard_option[1])))
+		keyboard_kind.set_item_metadata(keyboard_kind.item_count - 1, String(keyboard_option[0]))
+		if String(keyboard_option[0]) == cur_keyboard:
+			keyboard_kind.select(keyboard_kind.item_count - 1)
+	_style_option_button(keyboard_kind)
+	Organisms.form_row(grid, _make_field_label(_tr("config.keyboard")), keyboard_kind)
+
 	# Manual update check: the automatic check stays quiet on failure, so give
 	# the operator a way to ask explicitly and see the answer right here.
 	var update_box := HBoxContainer.new()
@@ -1672,6 +1689,9 @@ func _on_save_pressed() -> void:
 		var context_depth_node: Node = _find_setting("ContextDepth")
 		var ui_language_node: OptionButton = _find_setting("UiLanguage") as OptionButton
 		config_manager.set_setting("ui_language", String(ui_language_node.get_item_metadata(ui_language_node.selected)))
+		var keyboard_node := _find_setting("Keyboard") as OptionButton
+		if keyboard_node != null:
+			config_manager.set_setting("keyboard", String(keyboard_node.get_item_metadata(keyboard_node.selected)))
 		var req_timeout_node := _find_setting("RequestTimeout")
 		if req_timeout_node is SpinBox:
 			config_manager.set_setting("request_timeout", float((req_timeout_node as SpinBox).value))

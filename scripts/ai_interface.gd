@@ -236,6 +236,7 @@ func _ready() -> void:
 	_setup_web_links()
 	_apply_skill_media()
 	_setup_backdrop()
+	_apply_keyboard_setting()
 	_refresh_viewer()
 	# The active skill's frontmatter "model" drives the provider/model selection.
 	_apply_skill_model()
@@ -418,6 +419,75 @@ func _hide_composer_error() -> void:
 		error_strip.visible = false
 	call_deferred("_position_composer_trays")
 	_update_action_bar_state()
+
+# --- query error UX (friendly modal + composer error state) --------------------
+
+var _error_modal: Node = null
+var _query_error_active := false
+var _query_error_message := ""
+
+## A model/network request failed: show the friendly modal and put the composer
+## into its error state (red border, input disabled, send -> warning glyph).
+## Flow-agnostic, so it reads the same in the introductions flow and normal chat.
+func _show_query_error(_detail: String) -> void:
+	if _error_modal == null:
+		_error_modal = preload("res://scripts/error_modal.gd").new()
+		_error_modal.setup(self, locale_manager)
+		_error_modal.retry_requested.connect(_on_error_retry)
+		_error_modal.dismissed.connect(_on_error_dismissed)
+	_query_error_active = true
+	_query_error_message = _tr("error.network_message")
+	_error_modal.show_error(_query_error_message)
+	_set_composer_error_state(true)
+
+func _clear_query_error() -> void:
+	if not _query_error_active:
+		return
+	_query_error_active = false
+	if _error_modal != null and _error_modal.is_open():
+		_error_modal.dismiss()
+	_set_composer_error_state(false)
+	_update_request_ui_state()
+
+func _on_error_retry() -> void:
+	if _last_request_payload.is_empty():
+		_clear_query_error()
+		return
+	_clear_query_error()
+	_retry_request(_last_request_payload)
+
+func _on_error_dismissed() -> void:
+	_clear_query_error()
+
+## The composer's error look: a red border, a disabled field, and the send
+## button swapped for a warning glyph carrying the modal's text.
+func _set_composer_error_state(active: bool) -> void:
+	if composer_panel != null:
+		if active:
+			var base := composer_panel.get_theme_stylebox("panel")
+			if base != null:
+				var s := base.duplicate()
+				if s is StyleBoxFlat:
+					(s as StyleBoxFlat).border_color = Color(0.85, 0.32, 0.32)
+					(s as StyleBoxFlat).set_border_width_all(2)
+				composer_panel.add_theme_stylebox_override("panel", s)
+		else:
+			composer_panel.add_theme_stylebox_override("panel", _pane_style(_pal_col("composer", Color(0.12, 0.13, 0.15, 1.0))))
+	if prompt_text_edit != null:
+		prompt_text_edit.editable = not active
+	if send_button != null:
+		if active:
+			if _send_avatar != null:
+				_send_avatar.visible = false
+			send_button.text = "⚠"
+			send_button.add_theme_font_size_override("font_size", 24)
+			send_button.add_theme_color_override("font_color", Color(0.95, 0.72, 0.35))
+		else:
+			send_button.text = ""
+			send_button.add_theme_font_size_override("font_size", 20)
+			send_button.remove_theme_color_override("font_color")
+			if _send_avatar != null:
+				_send_avatar.visible = true
 
 func _focus_composer() -> void:
 	if prompt_text_edit:
@@ -1473,6 +1543,9 @@ func _get_query_options() -> Dictionary:
 	}
 
 func _on_send_button_pressed() -> void:
+	if _query_error_active:
+		_on_error_retry()
+		return
 	var prompt: String = prompt_text_edit.text.strip_edges()
 	if _request_busy and prompt.is_empty() and _pending_attachments.is_empty():
 		_cancel_current_request()
@@ -1504,6 +1577,7 @@ func _on_send_button_pressed() -> void:
 	_append_user_message(prompt, attachments_copy, will_queue)
 	prompt_text_edit.clear()
 	_hide_autocomplete()
+	_hide_onscreen_keyboard()
 	var options: Dictionary = _get_query_options()
 	options["model_id"] = model_id
 	options["provider_id"] = provider_id
@@ -1543,7 +1617,9 @@ func _set_request_busy(busy: bool) -> void:
 	_update_request_ui_state()
 
 func _update_request_ui_state() -> void:
-	if _request_busy:
+	if _query_error_active:
+		send_button.tooltip_text = _query_error_message
+	elif _request_busy:
 		send_button.tooltip_text = _tr("ui.stop_tooltip")
 	else:
 		send_button.tooltip_text = _tr("ui.send_tooltip")
@@ -1640,9 +1716,10 @@ func _on_query_completed(_success: bool, text: String) -> void:
 	_current_agent_log_text = ""
 	_current_request_is_agent = false
 	if not _success:
-		# Failures (stalls, provider errors) belong in the error strip, not chat.
+		# Failures (stalls, provider errors) belong in the error UX, not chat.
 		_on_query_failed(text)
 		return
+	_clear_query_error()
 	if _summary_active:
 		_summary_active = false
 		# The summary is a background task: parse + persist, never render.
@@ -1698,7 +1775,7 @@ func _on_query_failed(error_message: String) -> void:
 		_about_active = false
 		_run_next_bootstrap()
 	_settle_intro()
-	_show_composer_error(error_message)
+	_show_query_error(error_message)
 	_release_ui_after_terminal_event(_tr("ui.status_error"))
 	_sync_request_ui_state()
 
@@ -2001,6 +2078,10 @@ func _split_assistant_log_entries(text: String) -> Array:
 # --- composer / autocomplete / attachments ----------------------------------
 
 func _on_prompt_gui_input(event: InputEvent) -> void:
+	if _keyboard_mode() == "onscreen" and _is_press_tap(event):
+		_toggle_onscreen_keyboard()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		var key_event := event as InputEventKey
 		if not key_event.pressed or key_event.echo:
@@ -3026,7 +3107,89 @@ func _on_configuration_saved() -> void:
 	_apply_locale()
 	_update_history_popup_styles()
 	_setup_backdrop()
+	_apply_keyboard_setting()
 	_set_status(_tr("ui.status_config_saved"))
+
+# --- on-screen keyboard (JO's built-in kid-friendly keyboard) ------------------
+
+var _onscreen_keyboard: Control = null
+var _kb_visible := false
+
+## "device" (default) types with the tablet's own keyboard; "onscreen" suppresses
+## that and raises JO's built-in keyboard instead. Applied at startup + on save.
+func _keyboard_mode() -> String:
+	if config_manager == null:
+		return "device"
+	return String(config_manager.get_setting("keyboard", "device"))
+
+func _apply_keyboard_setting() -> void:
+	if prompt_text_edit == null:
+		return
+	if _keyboard_mode() == "onscreen":
+		# FOCUS_NONE keeps the device soft-keyboard from ever rising; a tap on the
+		# prompt raises JO's own keyboard instead (see _on_prompt_gui_input).
+		prompt_text_edit.focus_mode = Control.FOCUS_NONE
+	else:
+		prompt_text_edit.focus_mode = Control.FOCUS_ALL
+		_hide_onscreen_keyboard()
+
+func _toggle_onscreen_keyboard() -> void:
+	if _kb_visible:
+		_hide_onscreen_keyboard()
+	else:
+		_show_onscreen_keyboard()
+
+func _show_onscreen_keyboard() -> void:
+	if _keyboard_mode() != "onscreen" or _kb_visible:
+		return
+	_ensure_onscreen_keyboard()
+	if _onscreen_keyboard == null:
+		return
+	_onscreen_keyboard.visible = true
+	_kb_visible = true
+
+func _hide_onscreen_keyboard() -> void:
+	if not _kb_visible:
+		return
+	_kb_visible = false
+	if _onscreen_keyboard != null:
+		_onscreen_keyboard.visible = false
+
+func _ensure_onscreen_keyboard() -> void:
+	if _onscreen_keyboard != null:
+		return
+	var root := get_node_or_null("RootVBox") as VBoxContainer
+	if root == null:
+		return
+	_onscreen_keyboard = preload("res://scripts/on_screen_keyboard.gd").new()
+	_onscreen_keyboard.key_typed.connect(_on_kb_key_typed)
+	_onscreen_keyboard.backspace_pressed.connect(_on_kb_backspace)
+	_onscreen_keyboard.visible = false
+	_onscreen_keyboard.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	root.add_child(_onscreen_keyboard)
+
+func _on_kb_key_typed(ch: String) -> void:
+	if prompt_text_edit == null:
+		return
+	prompt_text_edit.text = prompt_text_edit.text + ch
+	_on_prompt_text_changed()
+
+func _on_kb_backspace() -> void:
+	if prompt_text_edit == null:
+		return
+	var t: String = prompt_text_edit.text
+	if not t.is_empty():
+		prompt_text_edit.text = t.left(t.length() - 1)
+		_on_prompt_text_changed()
+
+## A left-click / touch press — used to raise the on-screen keyboard from the prompt.
+func _is_press_tap(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		return mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).pressed
+	return false
 
 func _get_selected_capabilities() -> Dictionary:
 	var entry: Dictionary = _get_selected_model_entry()
@@ -4695,6 +4858,17 @@ var _introductions_mode := false
 var _intro_user_msgs := 0
 var _intro_max := 3
 
+# --- introductions chat sizing ------------------------------------------------
+# With the artefact viewer hidden for introductions, the split would stretch the
+# chat to the full window. ChatVBox gets wrapped in a margin container so the
+# chat column can be centred + width-limited instead: about half the window on
+# wide screens, full width on narrow ones. Runtime reparent, same pattern as
+# _promote_top_bar() — @onready refs + signal connections survive the move.
+const INTRO_CHAT_NARROW_W := 820.0
+const INTRO_CHAT_FRACTION := 0.5
+var _intro_chat_wrap: MarginContainer = null
+var _intro_chat_restore_idx := 0
+
 ## Chat-only introductions: hide the archetype viewer + composer action icons
 ## (chat messages + the basic composer remain), prime the conversation with the
 ## setup skill's body, and end after N exchanges — restoring the full UI.
@@ -4707,6 +4881,7 @@ func _enter_introductions() -> void:
 		viewer_panel.visible = false
 	if viewer_toggle != null:
 		viewer_toggle.visible = false
+	_setup_intro_chat_layout()
 	_update_action_bar_state()
 	_prime_introductions()
 
@@ -4745,8 +4920,70 @@ func _finish_introductions() -> void:
 		viewer_panel.visible = true
 	if viewer_toggle != null:
 		viewer_toggle.visible = true
+	_teardown_intro_chat_layout()
 	_update_action_bar_state()
 	_update_artefacts_button()
+
+## Wrap ChatVBox in a margin container so the introductions chat can be centred
+## and width-limited. Mirrors _promote_top_bar(): a runtime reparent that keeps
+## @onready refs and signal connections intact.
+func _setup_intro_chat_layout() -> void:
+	if _intro_chat_wrap != null or main_split == null:
+		return
+	var chat_vbox := get_node_or_null("RootVBox/MainSplit/ChatVBox") as Control
+	if chat_vbox == null:
+		return
+	_intro_chat_restore_idx = chat_vbox.get_index()
+	var wrap := MarginContainer.new()
+	wrap.name = "IntroChatWrap"
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main_split.remove_child(chat_vbox)
+	wrap.add_child(chat_vbox)
+	main_split.add_child(wrap)
+	main_split.move_child(wrap, _intro_chat_restore_idx)
+	_intro_chat_wrap = wrap
+	if not wrap.resized.is_connected(_update_intro_chat_layout):
+		wrap.resized.connect(_update_intro_chat_layout)
+	_update_intro_chat_layout()
+	call_deferred("_update_intro_chat_layout")
+
+## Centre + width-limit the chat column for the current window width. Runs on
+## enter and again on every resize/rotation while introductions are active.
+func _update_intro_chat_layout() -> void:
+	if _intro_chat_wrap == null:
+		return
+	var avail_w := _intro_chat_wrap.size.x
+	if avail_w <= 1.0:
+		return
+	var side := _intro_chat_side_margin(avail_w)
+	_intro_chat_wrap.add_theme_constant_override("margin_left", int(round(side)))
+	_intro_chat_wrap.add_theme_constant_override("margin_right", int(round(side)))
+	call_deferred("_position_composer_trays")
+
+func _intro_chat_side_margin(avail_w: float) -> float:
+	if avail_w < INTRO_CHAT_NARROW_W:
+		return 0.0
+	return avail_w * (1.0 - INTRO_CHAT_FRACTION) * 0.5
+
+## Undo the introductions wrapper: hand ChatVBox back to the split at its
+## original index and free the margin container.
+func _teardown_intro_chat_layout() -> void:
+	if _intro_chat_wrap == null:
+		return
+	var wrap := _intro_chat_wrap
+	_intro_chat_wrap = null
+	if wrap.resized.is_connected(_update_intro_chat_layout):
+		wrap.resized.disconnect(_update_intro_chat_layout)
+	if wrap.get_child_count() > 0:
+		var chat_vbox := wrap.get_child(0)
+		wrap.remove_child(chat_vbox)
+		if main_split != null:
+			main_split.add_child(chat_vbox)
+			main_split.move_child(chat_vbox, _intro_chat_restore_idx)
+	if wrap.get_parent() != null:
+		wrap.get_parent().remove_child(wrap)
+	wrap.queue_free()
+	call_deferred("_position_composer_trays")
 
 func _bootstrap_chat(_force: bool = false) -> void:
 	_greeting_active = true

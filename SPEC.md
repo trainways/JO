@@ -104,12 +104,18 @@ These are non-negotiable. Code that violates a law is fixed, not excused.
 - Bubbles animate in (fade + rise). User bubbles get a subtle background; assistant
   accent-tinted. Message actions: `⋮` left, `ⓘ` right, both 50% until hover.
 - History restore is log-suppressed so replayed messages don't re-enter the log.
+- **Introductions flow:** with the artefact viewer hidden, the chat centres as a ~half-width
+  column on wide screens (full width on narrow), re-centring on rotation.
 
 ### 5.2 Composer
 - Send button IS the avatar (circular stardust face): spins when busy, heartbeat-fades
   when empty, full when ready; doubles as STOP.
-- Errors replace the action icons with the error strip; OK dismisses.
+- Query failures raise a friendly modal (**Try again** / **Keep using JO**) and put the
+  composer in its error state (red border, disabled field, send → ⚠); retry re-sends,
+  dismiss keeps chatting. Voice/transcription errors still use the error strip (OK dismisses).
 - Keyboard: Enter send, Shift+Enter newline, Ctrl+N new chat, Ctrl/Cmd+V paste image.
+- **Settings → General → Keyboard: Device / On-screen.** "On-screen" hides the device
+  keyboard and raises JO's built-in kid QWERTY on a tap of the prompt (send dismisses it).
 
 ### 5.3 Voice interaction
 Two entry points, one pipeline (mic → VAD → FSM → OpenAI STT → message):

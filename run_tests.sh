@@ -92,6 +92,10 @@ run_gate "backdrop appearance" \
 # --- Node-scene gates (run via .tscn; they get_tree().quit(<code>)) ----------
 run_gate "e2e regression (UI)" \
 	"$GODOT" --headless --path . res://test/e2e_regression.tscn
+run_gate "introductions chat sizing" \
+	"$GODOT" --headless --path . res://test/intro_chat_probe.tscn
+run_gate "on-screen keyboard" \
+	"$GODOT" --headless --path . res://test/keyboard_probe.tscn
 
 echo "=============================================="
 echo "gates passed: $pass   failed: $fail"

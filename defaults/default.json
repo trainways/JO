@@ -43,6 +43,7 @@
         "index_auto_sync": true,
         "index_max_age_hours": 24.0,
         "index_on_startup": true,
+        "keyboard": "device",
         "max_response_retries": 3.0,
         "max_tokens": 4096.0,
         "message_alignment": "left",

@@ -577,3 +577,30 @@ same contract plus two fields. Decisions confirmed with the operator below.
 5. Migrate `hello.md` onto the full tool contract (`outputSchema` + `handler`); retire
    hard-coded wizard glue where it can be done cleanly.
 6. i18n keys + grep-vs-json audit; harness-verified screenshots (test/ui_harness.tscn only).
+
+## 20. Session work — 2026-12-24 (kid UX batch: friendly error modal, centred introductions chat, on-screen keyboard)
+
+Three pieces smoothing first-contact and everyday chat for a small child. Suite 20/20 green; two new probe gates. All flow-agnostic where noted (introductions flow and normal chat behave the same).
+
+**Friendly error UX (`scripts/error_modal.gd`, new)** — a model/network query failure now raises a modal instead of the error strip:
+- "JO hit a bump" + a warm, non-technical line; buttons **Try again** / **Keep using JO** (`error.modal_title` / `error.network_message` / `error.try_again` / `error.keep_using`).
+- While the failure stands, the composer shows its error state (`_set_composer_error_state`): red border, prompt disabled, send button swapped for a ⚠ glyph carrying the same text (tooltip). Success, dismiss, or retry clears it.
+- **Try again** (or the ⚠) re-sends through the existing retry path (`_retry_request(_last_request_payload)`); **Keep using JO** dismisses and leaves chat usable.
+- The error **strip** is not retired: voice/transcription errors still surface there (`_show_voice_error`). Only the generic `_show_composer_error` lost its production caller (query failures route to the modal); e2e still exercises the strip, so retiring it is a clean-up candidate, not this batch.
+
+**Introductions chat sizing (`ai_interface.gd`)** — hiding the artefact viewer for introductions let the split stretch the chat to the full window. `ChatVBox` is now wrapped in a runtime `MarginContainer` (`_setup_intro_chat_layout` / `_teardown_intro_chat_layout`, the `_promote_top_bar` reparent pattern):
+- Wide windows (≥ `INTRO_CHAT_NARROW_W` = 820): the chat is a centred column at `INTRO_CHAT_FRACTION` (0.5) of the width. Narrow: full width (no margins).
+- Re-centres on every resize/rotation (`wrap.resized` → `_update_intro_chat_layout`); teardown hands `ChatVBox` back to `MainSplit` at its original index.
+- Gate: `test/intro_chat_probe.tscn` (14 checks) — centring maths, wrapper structure, restoration.
+
+**On-screen keyboard (`scripts/on_screen_keyboard.gd`, new + wiring)** — Settings → General → **Keyboard: Device / On-screen** (setting `keyboard`, default `device`; saved via the dialog's `Keyboard` row):
+- `device`: unchanged — the tablet's own keyboard on prompt focus.
+- `onscreen`: the prompt goes `FOCUS_NONE` so the device soft-keyboard can never rise; a tap on the prompt raises JO's own keyboard (`_on_prompt_gui_input` → `_toggle_onscreen_keyboard`). Tap the prompt again to lower it; **send dismisses** it.
+- The keyboard docks as the last child of `RootVBox` (below the panes). Containers skip `visible == false` children, so the hidden keyboard reserves no space and the chat keeps the full window.
+- Kid QWERTY: four rows — `qwertyuiop / asdfghjkl / ⇧ zxcvbnm ⌫ / space` — big touch targets, momentary shift (upper-cases the next letter, then releases). Keys route into the prompt (`_on_kb_key_typed` appends, `_on_kb_backspace` deletes); floating trays follow the composer automatically (`_position_composer_trays` reads its global rect).
+- Re-applied at startup + on config save (`_apply_keyboard_setting` via `_on_configuration_saved`).
+- Gate: `test/keyboard_probe.tscn` (12 checks) — modes, suppression, tap-to-show, docking (full height, inside the window), key routing, hide, restore.
+
+**Layout gotchas confirmed (don't re-learn the hard way):**
+- An `HSplitContainer` can't centre a single visible child — hide the viewer and the other side stretches full width. Centre with a `MarginContainer` wrapper (equal side margins), not by fighting the split.
+- Runtime reparenting is safe `_promote_top_bar`-style (`remove_child` before `add_child`, restore the original index); `@onready` refs + signal connections survive the move, but path-literal `get_node` lookups under the moved subtree return null meanwhile (all null-guarded here).

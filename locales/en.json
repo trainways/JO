@@ -447,6 +447,7 @@
   "update.uptodate": "You're up to date",
   "update.available": "Update to %s available!",
   "update.checkfailed": "Couldn't check for updates",
+  "update.managed": "JO Hub looks after my updates — I'll stay right here.",
   "update.elapsed": "%s elapsed",
   "update.percent": "%d%%",
   "update.bytes": "%s downloaded",

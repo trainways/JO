@@ -18,12 +18,27 @@ extends RefCounted
 ## Settings (via config_manager):
 ##   auto_update  — enable/disable the whole flow (default true)
 ##   update_repo  — "owner/repo" on GitHub (default trainways/Jo)
+##
+## Handoff marker (JO Hub coordination): <jo home>/updaters.json may name
+## "johub" as the manager of this JO's updates. While it does, the check
+## steps aside on BOTH paths — the automatic one quietly (that IS the
+## designed behavior, not news) and the manual "Check for updates" button
+## with a word (the `managed` signal lets the settings dialog say why
+## nothing ran). Two installers over one executable is how immutable
+## version dirs get mutated and rollback dies — JO Hub's store keeps the
+## versions instead. The marker outranks the auto_update knob: the knob is
+## a courtesy, the marker is the family's word.
 
 signal update_available(version: String)
 signal update_failed(kind: String)
 # The check completed and this build is already the newest — used by the
 # manual "Check for updates" button (the automatic check stays quiet).
 signal up_to_date()
+# The handoff marker says JO Hub manages this JO's updates: the check
+# stepped aside. Emitted on the manual path so the settings dialog can
+# report it inline; the automatic path stays quiet (stepping aside is the
+# designed behavior there, not news).
+signal managed()
 signal updating(step: String)
 # Live download progress: percent complete (0-100) + a rolling ETA in seconds
 # (-1 when it can't be estimated yet, e.g. before any bytes have arrived).
@@ -33,6 +48,7 @@ signal update_progress(percent: float, eta_seconds: int)
 signal update_bytes_downloaded(bytes: int)
 
 const DEFAULT_REPO := "trainways/Jo"
+const AppPaths := preload("res://scripts/app_paths.gd")
 # PackedStringArray(...) is not a constant expression, so this can't be const.
 static var API_HEADERS := PackedStringArray([
 	"User-Agent: JO-auto-updater",
@@ -75,8 +91,53 @@ func setup(owner: Node, config_mgr: RefCounted = null) -> void:
 	owner.add_child(_http)
 	_http.request_completed.connect(_on_request_completed)
 
+## The handoff marker (JO Hub coordination, DESIGN.md §10 of the hub): the
+## .jo home's updaters.json names who manages this JO's updates. The home
+## resolves by JO's own rules (AppPaths.jo_dir — explicit --home/--name,
+## then <cwd>/.jo, then ~/.jo), so a hub-launched JO (cwd = its version dir)
+## and a dev checkout read the same word the hub wrote into every home it
+## could resolve. A missing marker means "unmanaged" — JO's own updater is
+## the norm until a hub says otherwise. A CORRUPT marker also means
+## "unmanaged", loudly in the log: the handoff must never brick JO's own
+## updates by accident (fail open).
+static func _managed_by_hub() -> bool:
+	var dir := AppPaths.jo_dir()
+	if dir.is_empty():
+		return false
+	var path := dir.path_join("updaters.json")
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var text := f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		push_warning("JO: %s could not be read as JSON — acting as if unmanaged" % path)
+		return false
+	return String(parsed.get("jo", "")) == "johub"
+
+## The handoff step-aside, extracted from start() so the regression probe can
+## prove it without the editor gate in the way (start() is a no-op under the
+## editor binary; this is not). Returns true when the check stood down —
+## the caller (start) does nothing else. The manual path (force) emits
+## `managed` so the settings dialog can report why nothing ran; the
+## automatic path stays quiet.
+func _step_aside_if_managed(force: bool) -> bool:
+	if not _managed_by_hub():
+		return false
+	if force:
+		managed.emit()
+	return true
+
 func start(force: bool = false) -> void:
 	if OS.has_feature("editor"):
+		return
+	# The hub's handoff outranks everything else — including the knob: while
+	# JO Hub manages updates, JO stands aside on BOTH paths, and the marker
+	# stands even if the knob was flipped back by hand.
+	if _step_aside_if_managed(force):
 		return
 	if not force and _config != null and not bool(_config.get_setting("auto_update", true)):
 		return

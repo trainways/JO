@@ -1,28 +1,32 @@
 extends Node
 
-## Auto-updater probe: version logic, release-info decisions, payload
-## detection and the binary swap — all offline, and never touching the real
-## executable (the swap runs against fake files under user://).
+## Auto-updater probe: version logic, release-info decisions, the JO Hub
+## handoff marker, payload detection and the binary swap — all offline, and
+## never touching the real executable (the swap runs against fake files under
+## user://).
 ##
 ## A Node scene (not a SceneTree script) because the release-decision tests
 ## need a live tree to host the updater's HTTPRequest.
 
 const AutoUpdater := preload("res://scripts/auto_updater.gd")
+const AppPaths := preload("res://scripts/app_paths.gd")
 
 ## Keep in sync when adding checks: a script error mid-probe aborts the rest
 ## of it silently, which would otherwise run fewer checks and still exit 0.
-const EXPECTED_CHECKS := 30
+const EXPECTED_CHECKS := 40
 
 var _checks := 0
 var _failures := 0
 var _events: Array = []
 var _up_to_date := 0
+var _managed_emits := 0
 
 func _ready() -> void:
 	print("== auto update probe ==")
 	_test_version_logic()
 	_test_asset_names()
 	_test_release_decisions()
+	_test_managed_marker()
 	_test_payload_and_swap()
 	_cleanup()
 	var aborted := _checks != EXPECTED_CHECKS
@@ -108,6 +112,65 @@ func _test_release_decisions() -> void:
 	_check(_events.size() == 1 and _events[0][0] == "available" and _events[0][1] == "999.0.0", "newer tag + asset -> available")
 	_check(up._zip_path == "user://updates/jo-999.0.0.zip", "zip path follows the version")
 	_check(up._stage == "download", "stage advances to download")
+
+# --- the JO Hub handoff marker -------------------------------------------------
+
+## The coordination regression, pinned: while <jo home>/updaters.json names
+## "johub", BOTH update paths step aside — the manual "Check for updates"
+## button (which used to run the check anyway, force=true) and the automatic
+## one (which used to run whenever the knob allowed). The manual path says
+## why via `managed`; the automatic one stays quiet. A missing, foreign, or
+## corrupt marker means "unmanaged" — the handoff never bricks JO's own
+## updates by accident, and clearing it returns autonomy.
+func _test_managed_marker() -> void:
+	var tmp := "user://jo_managed_probe"
+	_wipe("jo_managed_probe")
+	var d := DirAccess.open("user://")
+	if d != null:
+		d.remove("jo_managed_probe")
+	DirAccess.make_dir_recursive_absolute(tmp)
+	AppPaths.set_explicit_home(tmp)
+
+	# No marker: unmanaged — JO's own updater is the norm.
+	_check(not AutoUpdater._managed_by_hub(), "no marker -> unmanaged")
+
+	# The hub's marker: managed.
+	_write_file(tmp.path_join("updaters.json"), "{\"jo\": \"johub\"}")
+	_check(AutoUpdater._managed_by_hub(), "marker names johub -> managed")
+
+	# A foreign marker: unmanaged (the handoff names a manager, not a word).
+	_write_file(tmp.path_join("updaters.json"), "{\"jo\": \"someone-else\"}")
+	_check(not AutoUpdater._managed_by_hub(), "foreign marker -> unmanaged")
+
+	# Corrupt marker: unmanaged, and no crash (fail open, loudly in the log).
+	_write_file(tmp.path_join("updaters.json"), "{ not json")
+	_check(not AutoUpdater._managed_by_hub(), "corrupt marker -> unmanaged, no crash")
+
+	# The regression itself: while managed, both paths step aside.
+	var up := AutoUpdater.new()
+	var host := Node.new()
+	add_child(host)
+	up.setup(host, null)
+	_managed_emits = 0
+	up.managed.connect(func() -> void: _managed_emits += 1)
+
+	_write_file(tmp.path_join("updaters.json"), "{\"jo\": \"johub\"}")
+	_check(up._step_aside_if_managed(true), "managed: manual check steps aside")
+	_check(_managed_emits == 1, "managed: manual check reports why")
+	_check(up._step_aside_if_managed(false), "managed: automatic check steps aside")
+	_check(_managed_emits == 1, "managed: automatic check stays quiet")
+
+	# Clearing the marker returns autonomy: nothing steps aside, nothing emits.
+	_wipe("jo_managed_probe")
+	_check(not up._step_aside_if_managed(true), "marker cleared -> the check runs again")
+	_check(_managed_emits == 1, "marker cleared -> no managed emission")
+
+	# Leave the world as we found it.
+	AppPaths.set_explicit_home("")
+	_wipe("jo_managed_probe")
+	d = DirAccess.open("user://")
+	if d != null:
+		d.remove("jo_managed_probe")
 
 # --- payload detection + binary swap (fake files only) --------------------------
 

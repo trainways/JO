@@ -3566,7 +3566,7 @@ var _update_announced := false
 # flight; its result is reported inline in the dialog instead of staying quiet.
 var _manual_update_check := false
 
-func _start_auto_updater() -> void:
+func _start_auto_updater(force: bool = false) -> void:
 	if _update_modal == null:
 		_update_modal = preload("res://scripts/update_modal.gd").new()
 		add_child(_update_modal)
@@ -3581,7 +3581,8 @@ func _start_auto_updater() -> void:
 		auto_updater.update_progress.connect(_on_update_progress_data)
 		auto_updater.update_bytes_downloaded.connect(_on_update_progress_bytes)
 		auto_updater.up_to_date.connect(_on_up_to_date)
-	auto_updater.start()
+		auto_updater.managed.connect(_on_update_managed)
+	auto_updater.start(force)
 
 func _on_update_available(version: String) -> void:
 	_update_announced = true
@@ -3622,6 +3623,17 @@ func _on_up_to_date() -> void:
 		if config_dialog != null:
 			config_dialog.set_update_check_status(_tr("update.uptodate"))
 
+func _on_update_managed() -> void:
+	# The handoff marker: JO Hub looks after this JO's updates. Every manual
+	# result is reported inline in the dialog — this one says why the check
+	# stood aside instead of pretending to have checked. The automatic path
+	# never emits here (it stays quiet by design), so this fires only for a
+	# manual press.
+	if _manual_update_check:
+		_manual_update_check = false
+		if config_dialog != null:
+			config_dialog.set_update_check_status(_tr("update.managed"))
+
 ## The settings dialog's "Check for updates": runs the same check as launch
 ## (API, then the Atom-feed fallback) but reports the result inline in the
 ## dialog, so a failed check never leaves the operator guessing.
@@ -3630,7 +3642,10 @@ func _on_check_updates_requested() -> void:
 	if config_dialog != null:
 		config_dialog.set_update_check_status(_tr("update.checking"))
 	if auto_updater == null:
-		_start_auto_updater()
+		# The first-ever manual press: create AND run the check forced —
+		# a plain start() here would let the knob (or the hub's marker)
+		# swallow the press and leave the dialog stuck on "Checking…".
+		_start_auto_updater(true)
 	else:
 		auto_updater.start(true)
 
